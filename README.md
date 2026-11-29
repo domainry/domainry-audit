@@ -75,6 +75,27 @@ cross-owner record access and field-projection capabilities. This repository
 does not add placeholder SaaS assembly or an `audit-server` command; those
 boundaries require a deployment-neutral remote protocol first.
 
+## Monitoring ownership
+
+The embedded Binding exposes a typed Monitoring v2 Provider to Runtime:
+
+- `audit.event_count` and `audit.event_storage` read the Audit-owned event
+  table. Storage current is the exact logical UTF-8/JSON byte count captured
+  atomically at append time; it is not presented as physical database bytes.
+  The host exposes no Audit-specific quota, so no configured limit is
+  invented.
+- `audit.persistence` and `audit.append_success` use a bounded five-minute
+  window around the actual synchronous and transactional append boundary.
+  Workspace, actor, event, record, and payload values never become metric
+  dimensions.
+
+Archive, purge, retention cleanup, archive artifacts, and legal holds are not
+Audit-owned runtime queues. They are implemented by Lifecycle policy
+`audit.evidence.v1` and must be monitored by the Lifecycle Provider from its
+cleanup jobs, archive artifacts, and legal-hold state. Audit deliberately does
+not duplicate those signals or infer cleanup health from the age of an
+append-only event.
+
 ## Data authorization
 
 Every product route requires its own exact Permission function grant and the

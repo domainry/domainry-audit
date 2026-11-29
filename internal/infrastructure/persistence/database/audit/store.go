@@ -100,7 +100,8 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 		return event, fmt.Errorf("encode audit after: %w", err)
 	}
 	actorOrgID := eventActorOrgID(event)
-	queryValue, args, err := query.NewWorkspaceInsertBuilder(s.renderer, "_audit_events", event.WorkspaceID).Columns("audit_event_id", "idempotency_key", "family", "event", "object_key", "record_id", "actor_id", "actor_org_id", "operation_id", "causation_id", "owner_run_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "created_at").Values(event.AuditEventID, nullableIdentity(event.IdempotencyKey), event.Family, event.Event, event.ObjectKey, event.RecordID, event.ActorID, nullableIdentity(actorOrgID), nullableIdentity(event.OperationID), nullableIdentity(event.CausationID), nullableIdentity(event.OwnerRunID), event.RoleKey, event.Summary, string(metadata), string(before), string(after), createdAt).Build()
+	contentBytes := auditEventContentBytes(event, actorOrgID, metadata, before, after)
+	queryValue, args, err := query.NewWorkspaceInsertBuilder(s.renderer, "_audit_events", event.WorkspaceID).Columns("audit_event_id", "idempotency_key", "family", "event", "object_key", "record_id", "actor_id", "actor_org_id", "operation_id", "causation_id", "owner_run_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "content_bytes", "created_at").Values(event.AuditEventID, nullableIdentity(event.IdempotencyKey), event.Family, event.Event, event.ObjectKey, event.RecordID, event.ActorID, nullableIdentity(actorOrgID), nullableIdentity(event.OperationID), nullableIdentity(event.CausationID), nullableIdentity(event.OwnerRunID), event.RoleKey, event.Summary, string(metadata), string(before), string(after), contentBytes, createdAt).Build()
 	if err != nil {
 		return event, err
 	}
@@ -133,6 +134,19 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 		return event, fmt.Errorf("read audit event physical id: %w", err)
 	}
 	return event, nil
+}
+
+func auditEventContentBytes(event contract.Event, actorOrgID string, metadata, before, after []byte) int64 {
+	values := []string{
+		event.AuditEventID, event.IdempotencyKey, event.WorkspaceID, event.Family, event.Event,
+		event.ObjectKey, event.RecordID, event.ActorID, actorOrgID, event.OperationID,
+		event.CausationID, event.OwnerRunID, event.RoleKey, event.Summary,
+	}
+	total := len(metadata) + len(before) + len(after)
+	for _, value := range values {
+		total += len([]byte(value))
+	}
+	return int64(total)
 }
 
 func (s *Store) List(ctx context.Context, workspaceID string, queryValue contract.Query) ([]contract.Event, error) {

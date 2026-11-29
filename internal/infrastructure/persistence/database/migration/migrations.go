@@ -100,7 +100,7 @@ func schemaBaseline(profile Profile) (modulehost.SchemaBaseline, error) {
 		{"object_key", Key191, true, false}, {"record_id", Key191, true, false}, {"actor_id", Key191, true, false}, {"actor_org_id", Key191, true, false},
 		{"operation_id", Key191, true, false}, {"causation_id", Key191, true, false}, {"owner_run_id", Key191, true, false},
 		{"role_key", Key191, true, false}, {"summary", Long, true, false}, {"metadata_json", JSON, false, false},
-		{"before_json", JSON, false, false}, {"after_json", JSON, false, false}, {"created_at", BigInt, false, false},
+		{"before_json", JSON, false, false}, {"after_json", JSON, false, false}, {"content_bytes", BigInt, false, false}, {"created_at", BigInt, false, false},
 	}
 	events := modulehost.SchemaTable{Name: EventsTableName, Columns: make([]modulehost.SchemaColumn, len(specs))}
 	for index, spec := range specs {
@@ -120,7 +120,7 @@ func auditColumns() []ormschema.ColumnDefinition {
 		ormschema.Column("actor_id", ormschema.TextKey(191)), ormschema.Column("actor_org_id", ormschema.TextKey(191)),
 		ormschema.Column("operation_id", ormschema.TextKey(191)), ormschema.Column("causation_id", ormschema.TextKey(191)), ormschema.Column("owner_run_id", ormschema.TextKey(191)),
 		ormschema.Column("role_key", ormschema.TextKey(191)), ormschema.Column("summary", ormschema.LongText()),
-		required("metadata_json", ormschema.JSON()), required("before_json", ormschema.JSON()), required("after_json", ormschema.JSON()), required("created_at", ormschema.BigInt()),
+		required("metadata_json", ormschema.JSON()), required("before_json", ormschema.JSON()), required("after_json", ormschema.JSON()), required("content_bytes", ormschema.BigInt()), required("created_at", ormschema.BigInt()),
 	}
 }
 

@@ -14,6 +14,8 @@ import (
 	auditpersistence "github.com/domainry/domainry-audit/internal/infrastructure/persistence"
 	auditstore "github.com/domainry/domainry-audit/internal/infrastructure/persistence/database/audit"
 	exportstore "github.com/domainry/domainry-audit/internal/infrastructure/persistence/database/export"
+	auditmonitoring "github.com/domainry/domainry-audit/internal/monitoring"
+	"github.com/domainry/domainry-audit/internal/monitoringmodel"
 	audithttp "github.com/domainry/domainry-audit/internal/transport/http/module"
 	sharedartifact "github.com/domainry/domainry-foundation/artifact"
 	"github.com/domainry/domainry-foundation/modulehttp"
@@ -60,7 +62,14 @@ func (f *Factory) open(ctx context.Context, application auditsdk.ApplicationRef,
 		return nil, err
 	}
 	events := auditstore.NewStore(host.Database(), host.Dialect())
-	auditService := auditapp.NewService(events, f.options.Clock)
+	monitoringRuntime := auditmonitoring.NewRuntimeState()
+	monitoringProvider, err := auditmonitoring.NewProvider(auditmonitoring.Sources{Persistence: events, Runtime: func() monitoringmodel.RuntimeSnapshot {
+		return monitoringRuntime.Snapshot(time.Now().UTC())
+	}})
+	if err != nil {
+		return nil, err
+	}
+	auditService := auditapp.NewService(events, f.options.Clock, monitoringRuntime)
 	operations, err := sharedoperation.Open(ctx, host.Database(), host.Dialect(), host.Migrations())
 	if err != nil {
 		return nil, fmt.Errorf("open Audit Operations persistence: %w", err)
@@ -81,7 +90,7 @@ func (f *Factory) open(ctx context.Context, application auditsdk.ApplicationRef,
 		exports = exportstore.NewStore(nil, nil, nil, nil)
 	}
 	exportService := auditapp.NewExportService(auditService, exports, auditService, f.options.Clock)
-	binding, err := auditsdkadapter.NewBinding(auditService, exportService, exports, exportReady, audithttp.AuthorizationActions(exportReady))
+	binding, err := auditsdkadapter.NewBinding(auditService, exportService, exports, exportReady, audithttp.AuthorizationActions(exportReady), monitoringProvider)
 	if err != nil {
 		return nil, err
 	}

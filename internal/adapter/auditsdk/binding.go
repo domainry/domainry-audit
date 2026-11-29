@@ -14,20 +14,22 @@ import (
 	exportstore "github.com/domainry/domainry-audit/internal/infrastructure/persistence/database/export"
 	actioncontract "github.com/domainry/domainry-foundation/action"
 	"github.com/domainry/domainry-foundation/modulehttp"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 )
 
 type Binding struct {
-	audit       *auditapp.Service
-	exports     *auditapp.ExportService
-	exportStore *exportstore.Store
-	exportReady bool
-	mu          sync.RWMutex
-	bindHost    func(modulehost.AuditApplicationHost) ([]modulehttp.Adapter, error)
-	adapters    []modulehttp.Adapter
-	actions     []actioncontract.ActionDefinition
+	audit              *auditapp.Service
+	exports            *auditapp.ExportService
+	exportStore        *exportstore.Store
+	exportReady        bool
+	mu                 sync.RWMutex
+	bindHost           func(modulehost.AuditApplicationHost) ([]modulehttp.Adapter, error)
+	adapters           []modulehttp.Adapter
+	actions            []actioncontract.ActionDefinition
+	monitoringProvider monitoringmodulehost.Provider
 }
 
-func NewBinding(audit *auditapp.Service, exports *auditapp.ExportService, exportStore *exportstore.Store, exportReady bool, actions []actioncontract.ActionDefinition) (*Binding, error) {
+func NewBinding(audit *auditapp.Service, exports *auditapp.ExportService, exportStore *exportstore.Store, exportReady bool, actions []actioncontract.ActionDefinition, providers ...monitoringmodulehost.Provider) (*Binding, error) {
 	if len(actions) == 0 {
 		return nil, fmt.Errorf("Audit authorization Actions are required")
 	}
@@ -35,7 +37,18 @@ func NewBinding(audit *auditapp.Service, exports *auditapp.ExportService, export
 	for index := range actions {
 		detached[index] = actioncontract.CloneDefinition(actions[index])
 	}
-	return &Binding{audit: audit, exports: exports, exportStore: exportStore, exportReady: exportReady, actions: detached}, nil
+	var provider monitoringmodulehost.Provider
+	if len(providers) > 0 {
+		provider = providers[0]
+	}
+	return &Binding{audit: audit, exports: exports, exportStore: exportStore, exportReady: exportReady, actions: detached, monitoringProvider: provider}, nil
+}
+
+func (b *Binding) MonitoringProvider() monitoringmodulehost.Provider {
+	if b == nil {
+		return nil
+	}
+	return b.monitoringProvider
 }
 
 func (b *Binding) Descriptor() sdk.Descriptor {
@@ -94,3 +107,6 @@ var _ sdk.Binding = (*Binding)(nil)
 var _ sdk.ApplicationHostBinder = (*Binding)(nil)
 var _ modulehttp.Provider = (*Binding)(nil)
 var _ actioncontract.Provider = (*Binding)(nil)
+var _ interface {
+	MonitoringProvider() monitoringmodulehost.Provider
+} = (*Binding)(nil)
