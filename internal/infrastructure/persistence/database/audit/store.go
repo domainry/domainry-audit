@@ -11,6 +11,7 @@ import (
 	"github.com/domainry/domainry-audit-sdk/contract"
 	"github.com/domainry/domainry-audit-sdk/modulehost"
 	auditrepository "github.com/domainry/domainry-audit/internal/domain/audit/repository"
+	"github.com/domainry/domainry-audit/internal/monitoringmodel"
 	"github.com/domainry/domainry-orm/query"
 )
 
@@ -32,7 +33,10 @@ func (s *Store) AppendPrepared(ctx context.Context, event contract.Event) (contr
 	if err := validatePrepared(event); err != nil {
 		return event, err
 	}
-	return s.insert(ctx, databaseExecutor{s.db}, event)
+	ctx, span := monitoringmodel.StartAuditEventSpan(ctx, monitoringmodel.AuditEventAppendOperation, event.AuditEventID)
+	result, err := s.insert(ctx, databaseExecutor{s.db}, event)
+	monitoringmodel.FinishAuditEventSpan(span, "appended", err)
+	return result, err
 }
 
 func (s *Store) AppendPreparedWithin(ctx context.Context, tx contract.Transaction, event contract.Event) (contract.Event, error) {
@@ -42,7 +46,10 @@ func (s *Store) AppendPreparedWithin(ctx context.Context, tx contract.Transactio
 	if err := validatePrepared(event); err != nil {
 		return event, err
 	}
-	return s.insert(ctx, hostTransactionExecutor{tx}, event)
+	ctx, span := monitoringmodel.StartAuditEventSpan(ctx, monitoringmodel.AuditEventStageOperation, event.AuditEventID)
+	result, err := s.insert(ctx, hostTransactionExecutor{tx}, event)
+	monitoringmodel.FinishAuditEventSpan(span, "staged", err)
+	return result, err
 }
 
 func validatePrepared(event contract.Event) error {

@@ -23,6 +23,7 @@ import (
 	"github.com/domainry/domainry-foundation/modulehttp"
 	"github.com/domainry/domainry-foundation/schemaownership"
 	identitysdk "github.com/domainry/domainry-identity-sdk"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	ormdialect "github.com/domainry/domainry-orm/dialect"
 	_ "modernc.org/sqlite"
 )
@@ -143,6 +144,15 @@ func TestModuleUsesBorrowedHostDatabase(t *testing.T) {
 	binding, err := NewFactory(Options{}).OpenModule(t.Context(), auditsdk.ApplicationRef{InstallationID: "test"}, newTestHost(t, db))
 	if err != nil {
 		t.Fatal(err)
+	}
+	monitoringBinding, ok := binding.(interface {
+		MonitoringProvider() monitoringmodulehost.Provider
+	})
+	if !ok || monitoringBinding.MonitoringProvider() == nil {
+		t.Fatal("Audit binding omitted its Monitoring provider")
+	}
+	if _, ok := monitoringBinding.MonitoringProvider().(monitoringmodulehost.TraceDetailResolver); !ok {
+		t.Fatal("Audit Monitoring provider omitted its source-owned Trace detail resolver")
 	}
 	if _, err = binding.Appender().Append(t.Context(), contract.AppendRequest{Family: contract.EventFamilyBusinessEntity, Event: "record.updated", ObjectKey: "record", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}}); err != nil {
 		t.Fatal(err)
