@@ -8,6 +8,8 @@ github.com/domainry/domainry-audit-sdk v0.1.23 h1:9lXFm2AMSTCWSIdrKqNDVMi/KHZQAs
 github.com/domainry/domainry-audit-sdk v0.1.23/go.mod h1:Peotv7Py4g5xv+cmot5zqEzCJpKZW81S4kkc21V0pVw=
 github.com/domainry/domainry-audit-sdk v0.1.24 h1:NGJBEUjl/6sgvTwHxR7iEoETXux8KaO4zTiTf4Bx1ps=
 github.com/domainry/domainry-audit-sdk v0.1.24/go.mod h1:98ixrFpy/oC3mBih2DcMwA1ch/HEYXhZQaGO7Pgd5TY=
+github.com/domainry/domainry-audit-sdk v0.1.25 h1:rZA1t7/7AJ6SXw4qteQOV2QvisfdFa/jloN/9GUK7pU=
+github.com/domainry/domainry-audit-sdk v0.1.25/go.mod h1:98ixrFpy/oC3mBih2DcMwA1ch/HEYXhZQaGO7Pgd5TY=
 github.com/domainry/domainry-foundation v0.2.37 h1:5T+xZ0vxAUri3XxJGOdaAMaaaCqVD0rewY6gE2ixpD0=
 github.com/domainry/domainry-foundation v0.2.37/go.mod h1:gWwPHYvr28OkDqiLnQVCn18YyYd7zZUSVv0d/Q2VjG4=
 github.com/domainry/domainry-foundation v0.2.39 h1:iwAO71BZuDGevYtjjGyhoH7uephzkB1zzpGKLHqC9VE=
