@@ -34,7 +34,7 @@ func (s *Store) AuditTraceDetail(ctx context.Context, request monitoringcontract
 	if request.ContentReference != monitoringmodel.AuditEventContentReference(request.OwnerExecutionID) {
 		return monitoringcontract.TraceDetail{}, auditTraceDetailError(monitoringcontract.TraceDetailErrorNotFound, nil)
 	}
-	statement, args, err := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", principal.WorkspaceID).Columns(
+	statement, args, err := query.NewTenantSelectBuilder(s.renderer, "_audit_events", principal.TenantID).Columns(
 		"family", "event", "content_bytes", "created_at",
 	).Where(query.Equal("audit_event_id", request.OwnerExecutionID)).Limit(1).Build()
 	if err != nil {
@@ -94,7 +94,7 @@ func auditTraceDetailSection(key, label string, value any) (monitoringcontract.T
 	return monitoringcontract.TraceDetailSection{
 		Key: key, Label: label, MediaType: monitoringcontract.TraceDetailMediaTypeJSON, Content: payload,
 		PayloadSHA256: hex.EncodeToString(digest[:]), OriginalBytes: originalBytes, Truncated: truncated,
-		RedactionLabels: []string{"workspace_identity", "actor_identity", "record_identity", "operation_identity", "summary", "metadata", "before", "after", "idempotency"},
+		RedactionLabels: []string{"tenant_identity", "actor_identity", "record_identity", "operation_identity", "summary", "metadata", "before", "after", "idempotency"},
 	}, nil
 }
 

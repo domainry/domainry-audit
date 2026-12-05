@@ -26,7 +26,7 @@ func TestExportRegistrationFailureDeletesOnlyUnreferencedContent(t *testing.T) {
 		t.Fatalf("create err=%v", err)
 	}
 	reference := "memory:audit-export:" + exportID(value)
-	if _, err := backend.Stat(t.Context(), value.WorkspaceID, reference); !errors.Is(err, sharedartifact.ErrContentNotFound) {
+	if _, err := backend.Stat(t.Context(), value.TenantID, reference); !errors.Is(err, sharedartifact.ErrContentNotFound) {
 		t.Fatalf("unregistered content remains: %v", err)
 	}
 
@@ -34,7 +34,7 @@ func TestExportRegistrationFailureDeletesOnlyUnreferencedContent(t *testing.T) {
 	if replay, created, err := store.CreateOrGetExport(t.Context(), value); err != nil || created || replay.ArtifactID == "" {
 		t.Fatalf("uncertain register replay=%#v created=%v err=%v", replay, created, err)
 	}
-	if _, err := backend.Stat(t.Context(), value.WorkspaceID, reference); err != nil {
+	if _, err := backend.Stat(t.Context(), value.TenantID, reference); err != nil {
 		t.Fatalf("registered content was deleted: %v", err)
 	}
 }
@@ -65,11 +65,11 @@ func TestExportArtifactsUseSharedMetadataContentAndRequesterBinding(t *testing.T
 		t.Fatalf("create artifact=%#v created=%v err=%v", artifact, created, err)
 	}
 
-	shared, found, err := backend.ByID(t.Context(), artifact.WorkspaceID, artifact.ArtifactID)
+	shared, found, err := backend.ByID(t.Context(), artifact.TenantID, artifact.ArtifactID)
 	if err != nil || !found || shared.Owner != sharedartifact.OwnerAudit || shared.Kind != "export" || shared.StorageReference == "" || len(shared.Metadata) == 0 {
 		t.Fatalf("shared artifact=%#v found=%v err=%v", shared, found, err)
 	}
-	bindings, err := backend.Bindings(t.Context(), artifact.WorkspaceID, artifact.ArtifactID)
+	bindings, err := backend.Bindings(t.Context(), artifact.TenantID, artifact.ArtifactID)
 	if err != nil || len(bindings) != 2 {
 		t.Fatalf("artifact bindings=%#v err=%v", bindings, err)
 	}
@@ -86,7 +86,7 @@ func TestExportArtifactsUseSharedMetadataContentAndRequesterBinding(t *testing.T
 		t.Fatal(err)
 	}
 	operation, claimed, err := backend.Claim(t.Context(), sharedoperation.Command{
-		OperationID: operationID, Scope: sharedoperation.Scope{WorkspaceID: artifact.WorkspaceID, ResourceType: "audit_export", ResourceID: artifact.ArtifactID},
+		OperationID: operationID, Scope: sharedoperation.Scope{TenantID: artifact.TenantID, ResourceType: "audit_export", ResourceID: artifact.ArtifactID},
 		Owner: exportOperationOwner, Kind: exportOperationKind, ActionKey: exportOperationActionKey,
 		IdempotencyKey: artifact.IdempotencyKey, RequestFingerprint: exportOperationFingerprint(artifact),
 		RequestedBy: artifact.RequesterUserID, Reason: "prepare audit export", Reference: artifact.ArtifactID,
@@ -96,48 +96,48 @@ func TestExportArtifactsUseSharedMetadataContentAndRequesterBinding(t *testing.T
 		t.Fatalf("prepare operation=%#v claimed=%v err=%v", operation, claimed, err)
 	}
 
-	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "workspace", artifact.TokenSHA256, "other", auditrepository.OwnerDataScope("other")); err != nil || found {
+	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "tenant", artifact.TokenSHA256, "other", auditrepository.OwnerDataScope("other")); err != nil || found {
 		t.Fatalf("another requester read artifact: found=%v err=%v", found, err)
 	}
-	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "workspace", artifact.TokenSHA256, "requester", auditrepository.DataScope{OrganizationIDs: []string{"org-a"}}); err != nil || found {
+	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "tenant", artifact.TokenSHA256, "requester", auditrepository.DataScope{OrganizationIDs: []string{"org-a"}}); err != nil || found {
 		t.Fatalf("organization-only scope inferred artifact ownership: found=%v err=%v", found, err)
 	}
-	if current, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "workspace", artifact.TokenSHA256, "requester", auditrepository.OwnerDataScope("requester")); err != nil || !found || current.ArtifactID != artifact.ArtifactID || len(current.Content) != 0 {
+	if current, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "tenant", artifact.TokenSHA256, "requester", auditrepository.OwnerDataScope("requester")); err != nil || !found || current.ArtifactID != artifact.ArtifactID || len(current.Content) != 0 {
 		t.Fatalf("requester artifact=%#v found=%v err=%v", current, found, err)
 	}
 	if contentStore.opens != 0 {
 		t.Fatalf("metadata lookup opened Blob %d times", contentStore.opens)
 	}
 	authorizedAt := time.Date(2026, 9, 3, 0, 10, 0, 0, time.UTC)
-	if content, found, err := store.ExportContentWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, artifact.TokenSHA256, "requester", authorizedAt, auditrepository.OwnerDataScope("requester")); err != nil || !found || string(content) != "content" {
+	if content, found, err := store.ExportContentWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, artifact.TokenSHA256, "requester", authorizedAt, auditrepository.OwnerDataScope("requester")); err != nil || !found || string(content) != "content" {
 		t.Fatalf("authorized content=%q found=%v err=%v", content, found, err)
 	}
 	if contentStore.opens != 1 {
 		t.Fatalf("authorized content opened Blob %d times", contentStore.opens)
 	}
-	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, "wrong-token-hash", "requester", authorizedAt, auditrepository.OwnerDataScope("requester")); err != nil || found {
+	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, "wrong-token-hash", "requester", authorizedAt, auditrepository.OwnerDataScope("requester")); err != nil || found {
 		t.Fatalf("wrong token hash content found=%v err=%v", found, err)
 	}
-	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, artifact.TokenSHA256, "requester", time.Date(2026, 9, 3, 0, 15, 0, 0, time.UTC), auditrepository.OwnerDataScope("requester")); err != nil || found {
+	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, artifact.TokenSHA256, "requester", time.Date(2026, 9, 3, 0, 15, 0, 0, time.UTC), auditrepository.OwnerDataScope("requester")); err != nil || found {
 		t.Fatalf("expired content found=%v err=%v", found, err)
 	}
-	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, artifact.TokenSHA256, "other", authorizedAt, auditrepository.OwnerDataScope("other")); err != nil || found {
+	if _, found, err := store.ExportContentWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, artifact.TokenSHA256, "other", authorizedAt, auditrepository.OwnerDataScope("other")); err != nil || found {
 		t.Fatalf("foreign requester content found=%v err=%v", found, err)
 	}
 	if contentStore.opens != 1 {
 		t.Fatalf("denied content opened Blob; total opens=%d", contentStore.opens)
 	}
 
-	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, "other", "2026-09-03T00:01:00Z", auditrepository.OwnerDataScope("other")); err == nil || recorded {
+	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, "other", "2026-09-03T00:01:00Z", auditrepository.OwnerDataScope("other")); err == nil || recorded {
 		t.Fatalf("another requester recorded download: recorded=%v err=%v", recorded, err)
 	}
-	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, "requester", "2026-09-03T00:01:00Z", auditrepository.OwnerDataScope("requester")); err != nil || !recorded {
+	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, "requester", "2026-09-03T00:01:00Z", auditrepository.OwnerDataScope("requester")); err != nil || !recorded {
 		t.Fatalf("requester download record=%v err=%v", recorded, err)
 	}
-	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "workspace", artifact.ArtifactID, "requester", "2026-09-03T00:02:00Z", auditrepository.OwnerDataScope("requester")); err != nil || recorded {
+	if recorded, err := store.RecordExportDownloadWithinDataScope(t.Context(), "tenant", artifact.ArtifactID, "requester", "2026-09-03T00:02:00Z", auditrepository.OwnerDataScope("requester")); err != nil || recorded {
 		t.Fatalf("repeat download record=%v err=%v", recorded, err)
 	}
-	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "workspace", artifact.TokenSHA256, "requester", auditrepository.AllDataScope()); err != nil || !found {
+	if _, found, err := store.ExportByTokenHashWithinDataScope(t.Context(), "tenant", artifact.TokenSHA256, "requester", auditrepository.AllDataScope()); err != nil || !found {
 		t.Fatalf("all artifact lookup found=%v err=%v", found, err)
 	}
 }
@@ -147,25 +147,25 @@ type observedContentStore struct {
 	opens    int
 }
 
-func (s *observedContentStore) Open(ctx context.Context, workspaceID, reference string) (io.ReadCloser, error) {
+func (s *observedContentStore) Open(ctx context.Context, tenantID, reference string) (io.ReadCloser, error) {
 	s.opens++
-	return s.delegate.Open(ctx, workspaceID, reference)
+	return s.delegate.Open(ctx, tenantID, reference)
 }
 
-func (s *observedContentStore) Stat(ctx context.Context, workspaceID, reference string) (sharedartifact.ContentInfo, error) {
-	return s.delegate.Stat(ctx, workspaceID, reference)
+func (s *observedContentStore) Stat(ctx context.Context, tenantID, reference string) (sharedartifact.ContentInfo, error) {
+	return s.delegate.Stat(ctx, tenantID, reference)
 }
 
-func (s *observedContentStore) Delete(ctx context.Context, workspaceID, reference string) error {
-	return s.delegate.Delete(ctx, workspaceID, reference)
+func (s *observedContentStore) Delete(ctx context.Context, tenantID, reference string) error {
+	return s.delegate.Delete(ctx, tenantID, reference)
 }
 
 func exportStoreTestArtifact() contract.ExportArtifact {
 	content := []byte("content")
 	digest := sha256.Sum256(content)
 	return contract.ExportArtifact{
-		ArtifactID:  "art_00000000000000000000000000000001",
-		WorkspaceID: "workspace", RequesterUserID: "requester", RoleKey: "member", IdempotencyKey: "idempotency",
+		ArtifactID: "art_00000000000000000000000000000001",
+		TenantID:   "tenant", RequesterUserID: "requester", RoleKey: "member", IdempotencyKey: "idempotency",
 		ScopeSHA256: "scope", AuthorizationScopeSHA256: "authorization", TokenSHA256: "token", Filename: "audit.csv",
 		ContentSHA256: hex.EncodeToString(digest[:]), RowCount: 1, Content: content, AuditIdentity: "audit", Status: "prepared",
 		CreatedAt: "2026-09-03T00:00:00Z", ExpiresAt: "2026-09-03T00:15:00Z",

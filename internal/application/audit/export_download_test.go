@@ -14,7 +14,7 @@ import (
 func TestDownloadExportOpensBlobOnlyAfterAuthorization(t *testing.T) {
 	now := time.Date(2026, 9, 23, 10, 0, 0, 0, time.UTC)
 	principal := contract.ExportPrincipal{
-		WorkspaceID: "workspace", UserID: "requester", RoleKey: "member", AuthorizationRevision: "revision-1",
+		TenantID: "tenant", UserID: "requester", RoleKey: "member", AuthorizationRevision: "revision-1",
 	}
 
 	t.Run("authorized", func(t *testing.T) {
@@ -119,7 +119,7 @@ func exportDownloadFixture(now time.Time, principal contract.ExportPrincipal, ex
 		scope = scopes[0]
 	}
 	store.artifact = contract.ExportArtifact{
-		ArtifactID: "art_00000000000000000000000000000001", WorkspaceID: principal.WorkspaceID, RequesterUserID: principal.UserID,
+		ArtifactID: "art_00000000000000000000000000000001", TenantID: principal.TenantID, RequesterUserID: principal.UserID,
 		RoleKey: principal.RoleKey, Filters: contract.ExportFilter{Event: "order.completed"},
 		ScopeSHA256:              exportHash(contract.ExportFilter{Event: "order.completed"}),
 		AuthorizationScopeSHA256: exportAuthorizationHash(principal, scope), Filename: "audit.csv",
@@ -145,23 +145,23 @@ func (s *exportDownloadStore) CreateOrGetExport(context.Context, contract.Export
 	return contract.ExportArtifact{}, false, errors.New("unexpected export creation")
 }
 
-func (s *exportDownloadStore) ExportByTokenHash(_ context.Context, workspaceID, tokenHash string) (contract.ExportArtifact, bool, error) {
-	if workspaceID != s.artifact.WorkspaceID || tokenHash != s.artifact.TokenSHA256 {
+func (s *exportDownloadStore) ExportByTokenHash(_ context.Context, tenantID, tokenHash string) (contract.ExportArtifact, bool, error) {
+	if tenantID != s.artifact.TenantID || tokenHash != s.artifact.TokenSHA256 {
 		return contract.ExportArtifact{}, false, nil
 	}
 	return s.artifact, true, nil
 }
 
-func (s *exportDownloadStore) ExportByTokenHashWithinDataScope(_ context.Context, workspaceID, tokenHash, requesterUserID string, _ auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
-	if workspaceID != s.artifact.WorkspaceID || tokenHash != s.artifact.TokenSHA256 || requesterUserID != s.artifact.RequesterUserID {
+func (s *exportDownloadStore) ExportByTokenHashWithinDataScope(_ context.Context, tenantID, tokenHash, requesterUserID string, _ auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
+	if tenantID != s.artifact.TenantID || tokenHash != s.artifact.TokenSHA256 || requesterUserID != s.artifact.RequesterUserID {
 		return contract.ExportArtifact{}, false, nil
 	}
 	return s.artifact, true, nil
 }
 
-func (s *exportDownloadStore) ExportContentWithinDataScope(_ context.Context, workspaceID, artifactID, tokenHash, requesterUserID string, authorizedAt time.Time, _ auditrepository.DataScope) ([]byte, bool, error) {
+func (s *exportDownloadStore) ExportContentWithinDataScope(_ context.Context, tenantID, artifactID, tokenHash, requesterUserID string, authorizedAt time.Time, _ auditrepository.DataScope) ([]byte, bool, error) {
 	s.contentReads++
-	if workspaceID != s.artifact.WorkspaceID || artifactID != s.artifact.ArtifactID || tokenHash != s.artifact.TokenSHA256 || requesterUserID != s.artifact.RequesterUserID || !authorizedAt.Before(timeMustParse(s.artifact.ExpiresAt)) {
+	if tenantID != s.artifact.TenantID || artifactID != s.artifact.ArtifactID || tokenHash != s.artifact.TokenSHA256 || requesterUserID != s.artifact.RequesterUserID || !authorizedAt.Before(timeMustParse(s.artifact.ExpiresAt)) {
 		return nil, false, nil
 	}
 	return append([]byte(nil), s.content...), true, nil

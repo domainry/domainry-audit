@@ -54,11 +54,11 @@ Operation receipt as a pretend owner run.
 
 ## Example
 
-When `order.approve` commits, the order owner appends actor, Workspace, Object/record, exact Action, successful outcome, reason, version, operation ID and causation ID at the correct commit/outbox boundary. A denied sensitive export appends denial evidence with the exact policy and safe target metadata even though no business write occurs. A transient retry, worker heartbeat, cache refresh delivery, stream connection, uncommitted intent, debug line, metric sample, plaintext token, or full sensitive payload is not an Audit event. Append authority belongs to the source owner/host; an ordinary user cannot manufacture authoritative evidence by calling a generic endpoint.
+When `order.approve` commits, the order owner appends actor, Tenant, Object/record, exact Action, successful outcome, reason, version, operation ID and causation ID at the correct commit/outbox boundary. A denied sensitive export appends denial evidence with the exact policy and safe target metadata even though no business write occurs. A transient retry, worker heartbeat, cache refresh delivery, stream connection, uncommitted intent, debug line, metric sample, plaintext token, or full sensitive payload is not an Audit event. Append authority belongs to the source owner/host; an ordinary user cannot manufacture authoritative evidence by calling a generic endpoint.
 
 ## Permissions and scope
 
-Append authority belongs to trusted source services, not end users. Query/export authority is separate, and the event's Workspace/subject scope must remain explicit.
+Append authority belongs to trusted source services, not end users. Query/export authority is separate, and the event's Tenant/subject scope must remain explicit.
 
 ## Boundaries
 

@@ -11,7 +11,7 @@ type Profile struct{}
 // id from this wide nonunique index keeps every key value intact and preserves
 // its effective cursor order, while fitting utf8mb4's 3072-byte key limit.
 func (Profile) IndexColumns(table string, columns []string) []string {
-	if table == "_audit_events" && len(columns) == 5 && columns[0] == "workspace_id" && columns[4] == "id" {
+	if table == "_audit_events" && len(columns) == 5 && columns[0] == "tenant_id" && columns[4] == "id" {
 		return columns[:4]
 	}
 	return columns

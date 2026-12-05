@@ -31,13 +31,13 @@ func TestListWithinDataScopePushesOwnerAndOrganizationIntoSQL(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	capture := &auditCaptureDatabase{DB: database}
 	store := NewStore(capture, renderer)
-	appendAuditStoreTestEvent(t, store, "one", "workspace", "user", "org-a")
-	appendAuditStoreTestEvent(t, store, "two", "workspace", "other", "org-b")
-	appendAuditStoreTestEvent(t, store, "three", "workspace", "other", "")
-	appendAuditStoreTestEvent(t, store, "foreign", "other-workspace", "user", "org-a")
+	appendAuditStoreTestEvent(t, store, "one", "tenant", "user", "org-a")
+	appendAuditStoreTestEvent(t, store, "two", "tenant", "other", "org-b")
+	appendAuditStoreTestEvent(t, store, "three", "tenant", "other", "")
+	appendAuditStoreTestEvent(t, store, "foreign", "other-tenant", "user", "org-a")
 
 	owner := auditrepository.OwnerDataScope("user")
-	events, err := store.ListWithinDataScope(t.Context(), "workspace", contract.Query{}, owner)
+	events, err := store.ListWithinDataScope(t.Context(), "tenant", contract.Query{}, owner)
 	if err != nil || len(events) != 1 || events[0].AuditEventID != auditStoreTestEventID("one") {
 		t.Fatalf("owner events=%#v err=%v", events, err)
 	}
@@ -47,7 +47,7 @@ func TestListWithinDataScopePushesOwnerAndOrganizationIntoSQL(t *testing.T) {
 	}
 
 	organization := auditrepository.DataScope{OrganizationIDs: []string{"org-a"}}
-	events, err = store.ListWithinDataScope(t.Context(), "workspace", contract.Query{}, organization)
+	events, err = store.ListWithinDataScope(t.Context(), "tenant", contract.Query{}, organization)
 	if err != nil || len(events) != 1 || events[0].AuditEventID != auditStoreTestEventID("one") {
 		t.Fatalf("organization events=%#v err=%v", events, err)
 	}
@@ -55,12 +55,12 @@ func TestListWithinDataScopePushesOwnerAndOrganizationIntoSQL(t *testing.T) {
 		t.Fatalf("organization range was not pushed into SQL: %s", capture.lastQuery)
 	}
 
-	events, err = store.ListWithinDataScope(t.Context(), "workspace", contract.Query{ActorID: "other"}, owner)
+	events, err = store.ListWithinDataScope(t.Context(), "tenant", contract.Query{ActorID: "other"}, owner)
 	if err != nil || len(events) != 0 {
 		t.Fatalf("caller actor filter bypassed owner scope: events=%#v err=%v", events, err)
 	}
 
-	events, err = store.ListWithinDataScope(t.Context(), "workspace", contract.Query{}, auditrepository.AllDataScope())
+	events, err = store.ListWithinDataScope(t.Context(), "tenant", contract.Query{}, auditrepository.AllDataScope())
 	if err != nil || len(events) != 3 {
 		t.Fatalf("all events=%#v err=%v", events, err)
 	}
@@ -73,8 +73,8 @@ func TestListWithinDataScopePushesOwnerAndOrganizationIntoSQL(t *testing.T) {
 func TestListWithinOrganizationScopeFailsClosedWithoutActorOrganizationEvidence(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
-	appendAuditStoreTestEvent(t, store, "missing", "workspace", "user", "")
-	events, err := store.ListWithinDataScope(t.Context(), "workspace", contract.Query{}, auditrepository.DataScope{OrganizationIDs: []string{"org-a"}})
+	appendAuditStoreTestEvent(t, store, "missing", "tenant", "user", "")
+	events, err := store.ListWithinDataScope(t.Context(), "tenant", contract.Query{}, auditrepository.DataScope{OrganizationIDs: []string{"org-a"}})
 	if err != nil || len(events) != 0 {
 		t.Fatalf("missing actor organization evidence was visible: events=%#v err=%v", events, err)
 	}
@@ -83,11 +83,11 @@ func TestListWithinOrganizationScopeFailsClosedWithoutActorOrganizationEvidence(
 func TestIdempotentReplayAcceptsMissingOptionalActorOrganization(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
-	event := contract.Event{AuditEventID: auditStoreTestEventID("without-org"), WorkspaceID: "workspace", Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "user", Metadata: map[string]any{}, CreatedAt: "2026-09-03T00:00:00Z"}
+	event := contract.Event{AuditEventID: auditStoreTestEventID("without-org"), TenantID: "tenant", Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "user", Metadata: map[string]any{}, CreatedAt: "2026-09-03T00:00:00Z"}
 	if _, err := store.AppendPrepared(t.Context(), event); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(t.Context(), `UPDATE _audit_events SET actor_org_id = NULL WHERE workspace_id = ? AND audit_event_id = ?`, "workspace", event.AuditEventID); err != nil {
+	if _, err := database.ExecContext(t.Context(), `UPDATE _audit_events SET actor_org_id = NULL WHERE tenant_id = ? AND audit_event_id = ?`, "tenant", event.AuditEventID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.AppendPrepared(t.Context(), event); err != nil {
@@ -99,7 +99,7 @@ func TestBusinessLineagePersistsFiltersAndParticipatesInExactReplay(t *testing.T
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
 	event := contract.Event{
-		AuditEventID: auditStoreTestEventID("correlated"), WorkspaceID: "workspace", OperationID: "operation-1", CausationID: "cause-1", OwnerRunID: "workflow-1",
+		AuditEventID: auditStoreTestEventID("correlated"), TenantID: "tenant", OperationID: "operation-1", CausationID: "cause-1", OwnerRunID: "workflow-1",
 		Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "user", Metadata: map[string]any{}, CreatedAt: "2026-09-03T00:00:00Z",
 	}
 	if _, err := store.AppendPrepared(t.Context(), event); err != nil {
@@ -110,7 +110,7 @@ func TestBusinessLineagePersistsFiltersAndParticipatesInExactReplay(t *testing.T
 		"causation": {CausationID: "cause-1"},
 		"owner run": {OwnerRunID: "workflow-1"},
 	} {
-		events, err := store.List(t.Context(), "workspace", queryValue)
+		events, err := store.List(t.Context(), "tenant", queryValue)
 		if err != nil || len(events) != 1 || events[0].AuditEventID != event.AuditEventID || events[0].OperationID != event.OperationID || events[0].CausationID != event.CausationID || events[0].OwnerRunID != event.OwnerRunID {
 			t.Fatalf("%s filter events=%#v err=%v", name, events, err)
 		}
@@ -125,17 +125,17 @@ func TestBusinessLineagePersistsFiltersAndParticipatesInExactReplay(t *testing.T
 func TestEraseSubjectIsAtomicAcrossAllMatchingAuditEvents(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
-	appendAuditStoreTestEvent(t, store, "one", "workspace", "user", "")
-	appendAuditStoreTestEvent(t, store, "two", "workspace", "user", "")
+	appendAuditStoreTestEvent(t, store, "one", "tenant", "user", "")
+	appendAuditStoreTestEvent(t, store, "two", "tenant", "user", "")
 	trigger := `CREATE TRIGGER reject_second_audit_erase BEFORE UPDATE OF actor_id ON _audit_events WHEN OLD.audit_event_id = '` + auditStoreTestEventID("two") + `' BEGIN SELECT RAISE(ABORT, 'injected'); END`
 	if _, err := database.ExecContext(t.Context(), trigger); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.EraseSubject(t.Context(), "workspace", "user"); err == nil {
+	if _, err := store.EraseSubject(t.Context(), "tenant", "user"); err == nil {
 		t.Fatal("injected batch failure was accepted")
 	}
 	var unchanged int
-	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM _audit_events WHERE workspace_id = 'workspace' AND actor_id = 'user'`).Scan(&unchanged); err != nil || unchanged != 2 {
+	if err := database.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM _audit_events WHERE tenant_id = 'tenant' AND actor_id = 'user'`).Scan(&unchanged); err != nil || unchanged != 2 {
 		t.Fatalf("subject anonymization partially committed: unchanged=%d err=%v", unchanged, err)
 	}
 }
@@ -144,11 +144,11 @@ func TestListSystemClassMatchesContractAuthenticationRules(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
 	events := []contract.Event{
-		{AuditEventID: auditStoreTestEventID("auth-exact"), WorkspaceID: "workspace", Family: contract.EventFamilyRuntimeSecurity, Event: "auth", ObjectKey: "session", CreatedAt: "2026-09-03T00:00:01Z"},
-		{AuditEventID: auditStoreTestEventID("auth-prefix"), WorkspaceID: "workspace", Family: contract.EventFamilyRuntimeSecurity, Event: "auth_workspace_denied", ObjectKey: "http_request", CreatedAt: "2026-09-03T00:00:02Z"},
-		{AuditEventID: auditStoreTestEventID("authentication-prefix"), WorkspaceID: "workspace", Family: contract.EventFamilyIdentitySecurity, Event: "authentication.denied", ObjectKey: "http_request", CreatedAt: "2026-09-03T00:00:03Z"},
-		{AuditEventID: auditStoreTestEventID("oauth-governance"), WorkspaceID: "workspace", Family: contract.EventFamilyIdentityGovernance, Event: "oauth_connection_updated", ObjectKey: "connection", CreatedAt: "2026-09-03T00:00:04Z"},
-		{AuditEventID: auditStoreTestEventID("export-conflict"), WorkspaceID: "workspace", Family: contract.EventFamilyAuditExport, Event: "audit_export_conflict", ObjectKey: "audit_events", Metadata: map[string]any{"artifact_id": "artifact", "result": "conflict", "reason": "fingerprint"}, CreatedAt: "2026-09-03T00:00:05Z"},
+		{AuditEventID: auditStoreTestEventID("auth-exact"), TenantID: "tenant", Family: contract.EventFamilyRuntimeSecurity, Event: "auth", ObjectKey: "session", CreatedAt: "2026-09-03T00:00:01Z"},
+		{AuditEventID: auditStoreTestEventID("auth-prefix"), TenantID: "tenant", Family: contract.EventFamilyRuntimeSecurity, Event: "auth_tenant_denied", ObjectKey: "http_request", CreatedAt: "2026-09-03T00:00:02Z"},
+		{AuditEventID: auditStoreTestEventID("authentication-prefix"), TenantID: "tenant", Family: contract.EventFamilyIdentitySecurity, Event: "authentication.denied", ObjectKey: "http_request", CreatedAt: "2026-09-03T00:00:03Z"},
+		{AuditEventID: auditStoreTestEventID("oauth-governance"), TenantID: "tenant", Family: contract.EventFamilyIdentityGovernance, Event: "oauth_connection_updated", ObjectKey: "connection", CreatedAt: "2026-09-03T00:00:04Z"},
+		{AuditEventID: auditStoreTestEventID("export-conflict"), TenantID: "tenant", Family: contract.EventFamilyAuditExport, Event: "audit_export_conflict", ObjectKey: "audit_events", Metadata: map[string]any{"artifact_id": "artifact", "result": "conflict", "reason": "fingerprint"}, CreatedAt: "2026-09-03T00:00:05Z"},
 	}
 	for _, event := range events {
 		if _, err := store.AppendPrepared(t.Context(), event); err != nil {
@@ -202,13 +202,13 @@ func openAuditStoreTestDatabase(t *testing.T) (*sql.DB, ormdialect.Renderer) {
 	return database, renderer
 }
 
-func appendAuditStoreTestEvent(t *testing.T, store *Store, id, workspaceID, actorID, actorOrgID string) {
+func appendAuditStoreTestEvent(t *testing.T, store *Store, id, tenantID, actorID, actorOrgID string) {
 	t.Helper()
 	metadata := map[string]any{}
 	if actorOrgID != "" {
 		metadata["actor_org_id"] = actorOrgID
 	}
-	if _, err := store.AppendPrepared(t.Context(), contract.Event{AuditEventID: auditStoreTestEventID(id), WorkspaceID: workspaceID, Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: actorID, Metadata: metadata, CreatedAt: "2026-09-03T00:00:00Z"}); err != nil {
+	if _, err := store.AppendPrepared(t.Context(), contract.Event{AuditEventID: auditStoreTestEventID(id), TenantID: tenantID, Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: actorID, Metadata: metadata, CreatedAt: "2026-09-03T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
 }

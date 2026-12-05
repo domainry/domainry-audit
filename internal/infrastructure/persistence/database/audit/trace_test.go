@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TestAuditAppendTraceAndDetailAreWorkspaceScopedAndRedacted(t *testing.T) {
+func TestAuditAppendTraceAndDetailAreTenantScopedAndRedacted(t *testing.T) {
 	database, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(database, renderer)
 	recorder := auditTraceRecorder(t)
@@ -25,7 +25,7 @@ func TestAuditAppendTraceAndDetailAreWorkspaceScopedAndRedacted(t *testing.T) {
 	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
 	parent := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled}))
 	event := contract.Event{
-		AuditEventID: auditStoreTestEventID("trace-event"), WorkspaceID: "workspace-secret", Family: contract.EventFamilyBusinessEntity,
+		AuditEventID: auditStoreTestEventID("trace-event"), TenantID: "tenant-secret", Family: contract.EventFamilyBusinessEntity,
 		Event: "order.updated", ObjectKey: "private-object", RecordID: "private-record", ActorID: "private-actor", RoleKey: "private-role",
 		OperationID: "private-operation", CausationID: "private-causation", OwnerRunID: "private-run", Summary: "private-summary",
 		Metadata: map[string]any{"credential": "private-metadata"}, Before: map[string]any{"password": "private-before"}, After: map[string]any{"token": "private-after"},
@@ -42,7 +42,7 @@ func TestAuditAppendTraceAndDetailAreWorkspaceScopedAndRedacted(t *testing.T) {
 	if attributes["domainry.execution_id"] != event.AuditEventID || attributes["domainry.content.reference"] != monitoringmodel.AuditEventContentReference(event.AuditEventID) || attributes["domainry.outcome"] != "appended" {
 		t.Fatalf("attributes=%v", attributes)
 	}
-	for _, forbidden := range []string{event.WorkspaceID, event.ObjectKey, event.RecordID, event.ActorID, event.Summary, "private-metadata", "private-before", "private-after"} {
+	for _, forbidden := range []string{event.TenantID, event.ObjectKey, event.RecordID, event.ActorID, event.Summary, "private-metadata", "private-before", "private-after"} {
 		for key, value := range attributes {
 			if strings.Contains(key, forbidden) || strings.Contains(value, forbidden) {
 				t.Fatalf("private value %q escaped into span: %v", forbidden, attributes)
@@ -55,14 +55,14 @@ func TestAuditAppendTraceAndDetailAreWorkspaceScopedAndRedacted(t *testing.T) {
 		OwnerExecutionID: event.AuditEventID, ContentReference: monitoringmodel.AuditEventContentReference(event.AuditEventID),
 		SpanKind: auditTraceDetailSpanKind, OperationKey: monitoringmodel.AuditEventAppendOperation,
 	}
-	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: event.WorkspaceID, SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
+	principal := monitoringcontract.TraceDetailPrincipal{TenantID: event.TenantID, SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
 	detail, err := store.AuditTraceDetail(t.Context(), request, principal)
 	if err != nil || detail.ValidateFor(request) != nil {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
 	encoded, _ := json.Marshal(detail)
 	text := string(encoded)
-	for _, forbidden := range []string{event.WorkspaceID, event.ObjectKey, event.RecordID, event.ActorID, event.RoleKey, event.OperationID, event.CausationID, event.OwnerRunID, event.Summary, "private-metadata", "private-before", "private-after"} {
+	for _, forbidden := range []string{event.TenantID, event.ObjectKey, event.RecordID, event.ActorID, event.RoleKey, event.OperationID, event.CausationID, event.OwnerRunID, event.Summary, "private-metadata", "private-before", "private-after"} {
 		if strings.Contains(text, forbidden) {
 			t.Fatalf("private value %q escaped into detail: %s", forbidden, text)
 		}
@@ -73,9 +73,9 @@ func TestAuditAppendTraceAndDetailAreWorkspaceScopedAndRedacted(t *testing.T) {
 		}
 	}
 	foreign := principal
-	foreign.WorkspaceID = "workspace-other"
+	foreign.TenantID = "tenant-other"
 	if _, err = store.AuditTraceDetail(t.Context(), request, foreign); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorNotFound {
-		t.Fatalf("cross-workspace lookup err=%v", err)
+		t.Fatalf("cross-tenant lookup err=%v", err)
 	}
 	request.ContentReference = monitoringmodel.AuditEventContentReference(auditStoreTestEventID("invented"))
 	if _, err = store.AuditTraceDetail(t.Context(), request, principal); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorNotFound {
@@ -91,7 +91,7 @@ func TestAuditTransactionTraceSaysStagedAndRolledBackDetailIsNotFound(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	event := contract.Event{AuditEventID: auditStoreTestEventID("rolled-back"), WorkspaceID: "workspace", Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "actor", CreatedAt: "2026-11-30T12:00:00Z"}
+	event := contract.Event{AuditEventID: auditStoreTestEventID("rolled-back"), TenantID: "tenant", Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "actor", CreatedAt: "2026-11-30T12:00:00Z"}
 	if _, err = store.AppendPreparedWithin(t.Context(), auditTraceTransaction{Tx: tx}, event); err != nil {
 		_ = tx.Rollback()
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestAuditTransactionTraceSaysStagedAndRolledBackDetailIsNotFound(t *testing
 		t.Fatalf("staged span=%+v", ended)
 	}
 	request := monitoringcontract.TraceDetailRequest{ContractVersion: monitoringcontract.TraceDetailContractVersion, Owner: auditTraceDetailOwner, OwnerExecutionID: event.AuditEventID, ContentReference: monitoringmodel.AuditEventContentReference(event.AuditEventID), SpanKind: auditTraceDetailSpanKind, OperationKey: monitoringmodel.AuditEventStageOperation}
-	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: event.WorkspaceID, SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
+	principal := monitoringcontract.TraceDetailPrincipal{TenantID: event.TenantID, SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
 	if _, err = store.AuditTraceDetail(t.Context(), request, principal); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorNotFound {
 		t.Fatalf("rolled-back detail err=%v", err)
 	}

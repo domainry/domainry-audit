@@ -88,7 +88,7 @@ func (s *Store) CreateOrGetExport(ctx context.Context, value contract.ExportArti
 	if err := s.ready(); err != nil {
 		return contract.ExportArtifact{}, false, err
 	}
-	if currentArtifact, found, err := s.artifacts.ByIdempotency(ctx, value.WorkspaceID, sharedartifact.OwnerAudit, "export", value.IdempotencyKey); err != nil {
+	if currentArtifact, found, err := s.artifacts.ByIdempotency(ctx, value.TenantID, sharedartifact.OwnerAudit, "export", value.IdempotencyKey); err != nil {
 		return contract.ExportArtifact{}, false, err
 	} else if found {
 		current, _, convertErr := exportFromShared(currentArtifact)
@@ -119,27 +119,27 @@ func (s *Store) CreateOrGetExport(ctx context.Context, value contract.ExportArti
 	if err != nil {
 		return contract.ExportArtifact{}, false, fmt.Errorf("parse audit export expiry: %w", err)
 	}
-	info, err := s.writer.PutImmutable(ctx, value.WorkspaceID, "audit-export:"+exportID(value), value.Content)
+	info, err := s.writer.PutImmutable(ctx, value.TenantID, "audit-export:"+exportID(value), value.Content)
 	if err != nil {
 		return contract.ExportArtifact{}, false, err
 	}
 	if !strings.EqualFold(strings.TrimSpace(info.SHA256), value.ContentSHA256) || info.Size != int64(len(value.Content)) || strings.TrimSpace(info.Reference) == "" {
 		err = fmt.Errorf("audit export content store returned mismatched integrity evidence")
-		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.WorkspaceID, info.Reference, err)
+		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.TenantID, info.Reference, err)
 	}
 	filters, err := persistExportFilter(value.Filters)
 	if err != nil {
-		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.WorkspaceID, info.Reference, err)
+		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.TenantID, info.Reference, err)
 	}
 	metadata, err := json.Marshal(exportMetadata{
 		RoleKey: value.RoleKey, Filters: filters, ScopeSHA256: value.ScopeSHA256,
 		RowCount: value.RowCount, AuditIdentity: value.AuditIdentity, Status: value.Status,
 	})
 	if err != nil {
-		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.WorkspaceID, info.Reference, err)
+		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.TenantID, info.Reference, err)
 	}
 	registered, created, err := s.artifacts.Register(ctx, sharedartifact.Artifact{
-		ArtifactID: value.ArtifactID, WorkspaceID: value.WorkspaceID, Owner: sharedartifact.OwnerAudit, Kind: "export",
+		ArtifactID: value.ArtifactID, TenantID: value.TenantID, Owner: sharedartifact.OwnerAudit, Kind: "export",
 		IdempotencyKey: value.IdempotencyKey, CreatedBy: value.RequesterUserID,
 		Filename: value.Filename, MediaType: "text/csv", ContentSHA256: value.ContentSHA256,
 		SizeBytes: int64(len(value.Content)), StorageReference: info.Reference,
@@ -148,7 +148,7 @@ func (s *Store) CreateOrGetExport(ctx context.Context, value contract.ExportArti
 		Metadata: metadata, CreatedAt: createdAt, UpdatedAt: createdAt,
 	})
 	if err != nil {
-		if currentArtifact, found, readErr := s.artifacts.ByIdempotency(ctx, value.WorkspaceID, sharedartifact.OwnerAudit, "export", value.IdempotencyKey); readErr == nil && found {
+		if currentArtifact, found, readErr := s.artifacts.ByIdempotency(ctx, value.TenantID, sharedartifact.OwnerAudit, "export", value.IdempotencyKey); readErr == nil && found {
 			current, _, convertErr := exportFromShared(currentArtifact)
 			if convertErr != nil {
 				return contract.ExportArtifact{}, false, convertErr
@@ -168,7 +168,7 @@ func (s *Store) CreateOrGetExport(ctx context.Context, value contract.ExportArti
 			}
 			return current, false, nil
 		}
-		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.WorkspaceID, info.Reference, err)
+		return contract.ExportArtifact{}, false, s.cleanupUnregisteredContent(ctx, value.TenantID, info.Reference, err)
 	}
 	stored, _, err := exportFromShared(registered)
 	if err != nil {
@@ -187,36 +187,36 @@ func (s *Store) CreateOrGetExport(ctx context.Context, value contract.ExportArti
 	return stored, created, nil
 }
 
-func (s *Store) cleanupUnregisteredContent(ctx context.Context, workspaceID, reference string, cause error) error {
+func (s *Store) cleanupUnregisteredContent(ctx context.Context, tenantID, reference string, cause error) error {
 	if strings.TrimSpace(reference) == "" {
 		return cause
 	}
-	values, err := s.artifacts.List(ctx, strings.TrimSpace(workspaceID), sharedartifact.Query{StorageReference: strings.TrimSpace(reference), Limit: 1})
+	values, err := s.artifacts.List(ctx, strings.TrimSpace(tenantID), sharedartifact.Query{StorageReference: strings.TrimSpace(reference), Limit: 1})
 	if err != nil {
 		return errors.Join(cause, fmt.Errorf("verify audit export content registration before cleanup: %w", err))
 	}
 	if len(values) != 0 {
 		return cause
 	}
-	if err = s.content.Delete(context.WithoutCancel(ctx), strings.TrimSpace(workspaceID), strings.TrimSpace(reference)); err != nil && !errors.Is(err, sharedartifact.ErrContentNotFound) {
+	if err = s.content.Delete(context.WithoutCancel(ctx), strings.TrimSpace(tenantID), strings.TrimSpace(reference)); err != nil && !errors.Is(err, sharedartifact.ErrContentNotFound) {
 		return errors.Join(cause, fmt.Errorf("delete unregistered audit export content: %w", err))
 	}
 	return cause
 }
 
-func (s *Store) ExportByTokenHash(ctx context.Context, workspaceID, tokenHash string) (contract.ExportArtifact, bool, error) {
-	return s.exportByTokenHashWithinDataScope(ctx, workspaceID, tokenHash, "", auditrepository.AllDataScope())
+func (s *Store) ExportByTokenHash(ctx context.Context, tenantID, tokenHash string) (contract.ExportArtifact, bool, error) {
+	return s.exportByTokenHashWithinDataScope(ctx, tenantID, tokenHash, "", auditrepository.AllDataScope())
 }
 
-func (s *Store) ExportByTokenHashWithinDataScope(ctx context.Context, workspaceID, tokenHash, requesterUserID string, scope auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
-	return s.exportByTokenHashWithinDataScope(ctx, workspaceID, tokenHash, requesterUserID, scope)
+func (s *Store) ExportByTokenHashWithinDataScope(ctx context.Context, tenantID, tokenHash, requesterUserID string, scope auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
+	return s.exportByTokenHashWithinDataScope(ctx, tenantID, tokenHash, requesterUserID, scope)
 }
 
-func (s *Store) exportByTokenHashWithinDataScope(ctx context.Context, workspaceID, tokenHash, requesterUserID string, scope auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
+func (s *Store) exportByTokenHashWithinDataScope(ctx context.Context, tenantID, tokenHash, requesterUserID string, scope auditrepository.DataScope) (contract.ExportArtifact, bool, error) {
 	if err := s.ready(); err != nil {
 		return contract.ExportArtifact{}, false, err
 	}
-	artifact, found, err := s.artifacts.ByDownloadTokenHash(ctx, strings.TrimSpace(workspaceID), strings.TrimSpace(tokenHash))
+	artifact, found, err := s.artifacts.ByDownloadTokenHash(ctx, strings.TrimSpace(tenantID), strings.TrimSpace(tokenHash))
 	if err != nil || !found {
 		return contract.ExportArtifact{}, found, err
 	}
@@ -230,11 +230,11 @@ func (s *Store) exportByTokenHashWithinDataScope(ctx context.Context, workspaceI
 // The application may call it only after validating the signed token, current
 // authorization scope and expiry. The store re-reads the Artifact immediately
 // before I/O so a terminal transition or expiry cannot open the Blob.
-func (s *Store) ExportContentWithinDataScope(ctx context.Context, workspaceID, artifactID, tokenHash, requesterUserID string, authorizedAt time.Time, scope auditrepository.DataScope) ([]byte, bool, error) {
+func (s *Store) ExportContentWithinDataScope(ctx context.Context, tenantID, artifactID, tokenHash, requesterUserID string, authorizedAt time.Time, scope auditrepository.DataScope) ([]byte, bool, error) {
 	if err := s.ready(); err != nil {
 		return nil, false, err
 	}
-	artifact, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(workspaceID), strings.TrimSpace(artifactID))
+	artifact, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(tenantID), strings.TrimSpace(artifactID))
 	if err != nil || !found {
 		return nil, found, err
 	}
@@ -244,7 +244,7 @@ func (s *Store) ExportContentWithinDataScope(ctx context.Context, workspaceID, a
 		authorizedAt.IsZero() || !authorizedAt.UTC().Before(artifact.ExpiresAt.UTC()) {
 		return nil, false, nil
 	}
-	reader, err := s.content.Open(ctx, artifact.WorkspaceID, artifact.StorageReference)
+	reader, err := s.content.Open(ctx, artifact.TenantID, artifact.StorageReference)
 	if err != nil {
 		return nil, false, err
 	}
@@ -263,16 +263,16 @@ func (s *Store) ExportContentWithinDataScope(ctx context.Context, workspaceID, a
 	return content, true, nil
 }
 
-func (s *Store) RecordExportDownload(ctx context.Context, workspaceID, artifactID, downloadedAt string) (bool, error) {
-	return s.recordExportDownloadWithinDataScope(ctx, workspaceID, artifactID, "", downloadedAt, auditrepository.AllDataScope())
+func (s *Store) RecordExportDownload(ctx context.Context, tenantID, artifactID, downloadedAt string) (bool, error) {
+	return s.recordExportDownloadWithinDataScope(ctx, tenantID, artifactID, "", downloadedAt, auditrepository.AllDataScope())
 }
 
-func (s *Store) RecordExportDownloadWithinDataScope(ctx context.Context, workspaceID, artifactID, requesterUserID, downloadedAt string, scope auditrepository.DataScope) (bool, error) {
-	return s.recordExportDownloadWithinDataScope(ctx, workspaceID, artifactID, requesterUserID, downloadedAt, scope)
+func (s *Store) RecordExportDownloadWithinDataScope(ctx context.Context, tenantID, artifactID, requesterUserID, downloadedAt string, scope auditrepository.DataScope) (bool, error) {
+	return s.recordExportDownloadWithinDataScope(ctx, tenantID, artifactID, requesterUserID, downloadedAt, scope)
 }
 
-func (s *Store) recordExportDownloadWithinDataScope(ctx context.Context, workspaceID, artifactID, requesterUserID, downloadedAt string, scope auditrepository.DataScope) (bool, error) {
-	value, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(workspaceID), strings.TrimSpace(artifactID))
+func (s *Store) recordExportDownloadWithinDataScope(ctx context.Context, tenantID, artifactID, requesterUserID, downloadedAt string, scope auditrepository.DataScope) (bool, error) {
+	value, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(tenantID), strings.TrimSpace(artifactID))
 	if err != nil {
 		return false, err
 	}
@@ -299,15 +299,15 @@ func (s *Store) recordExportDownloadWithinDataScope(ctx context.Context, workspa
 		return false, err
 	}
 	return s.artifacts.Update(ctx, sharedartifact.Mutation{
-		WorkspaceID: value.WorkspaceID, ArtifactID: value.ArtifactID, Owner: value.Owner, Kind: value.Kind,
+		TenantID: value.TenantID, ArtifactID: value.ArtifactID, Owner: value.Owner, Kind: value.Kind,
 		ExpectedStatus: value.Status, ExpectedScanStatus: value.ScanStatus, ExpectedUpdatedAt: value.UpdatedAt,
 		Status: value.Status, ScanStatus: value.ScanStatus, ExpiresAt: value.ExpiresAt,
 		Metadata: raw, UpdatedAt: observedAt,
 	})
 }
 
-func (s *Store) byID(ctx context.Context, workspaceID, id string) (contract.ExportArtifact, bool, error) {
-	value, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(workspaceID), strings.TrimSpace(id))
+func (s *Store) byID(ctx context.Context, tenantID, id string) (contract.ExportArtifact, bool, error) {
+	value, found, err := s.artifacts.ByID(ctx, strings.TrimSpace(tenantID), strings.TrimSpace(id))
 	if err != nil || !found {
 		return contract.ExportArtifact{}, found, err
 	}
@@ -327,7 +327,7 @@ func exportFromShared(value sharedartifact.Artifact) (contract.ExportArtifact, b
 		lastDownloadedAt = time.UnixMilli(metadata.LastDownloadedAt).UTC().Format(time.RFC3339Nano)
 	}
 	result := contract.ExportArtifact{
-		ArtifactID: value.ArtifactID, WorkspaceID: value.WorkspaceID, RequesterUserID: value.CreatedBy,
+		ArtifactID: value.ArtifactID, TenantID: value.TenantID, RequesterUserID: value.CreatedBy,
 		RoleKey: metadata.RoleKey, IdempotencyKey: value.IdempotencyKey, Filters: metadata.Filters.domainFilter(),
 		ScopeSHA256: metadata.ScopeSHA256, AuthorizationScopeSHA256: value.AuthorizationScopeSHA256,
 		TokenSHA256: value.DownloadTokenSHA256, Filename: value.Filename,
@@ -345,7 +345,7 @@ func (s *Store) bindRequester(ctx context.Context, value contract.ExportArtifact
 		return err
 	}
 	_, _, err = s.artifacts.Bind(ctx, sharedartifact.Binding{
-		WorkspaceID: value.WorkspaceID, ArtifactID: value.ArtifactID,
+		TenantID: value.TenantID, ArtifactID: value.ArtifactID,
 		Owner: sharedartifact.OwnerAudit, Kind: sharedartifact.BindingSubject,
 		ResourceType: "audit_export_requester", ResourceID: value.RequesterUserID, CreatedAt: createdAt,
 	})
@@ -358,7 +358,7 @@ func (s *Store) bindOperation(ctx context.Context, value contract.ExportArtifact
 		return err
 	}
 	_, _, err = s.artifacts.Bind(ctx, sharedartifact.Binding{
-		WorkspaceID: value.WorkspaceID, ArtifactID: value.ArtifactID,
+		TenantID: value.TenantID, ArtifactID: value.ArtifactID,
 		Owner: sharedartifact.OwnerAudit, Kind: sharedartifact.BindingOperation,
 		ResourceType: "operation", ResourceID: operationID, CreatedAt: createdAt,
 	})
@@ -384,7 +384,7 @@ func (s *Store) ensurePrepareOperation(ctx context.Context, value contract.Expor
 	command := sharedoperation.Command{
 		OperationID: operationID,
 		Scope: sharedoperation.Scope{
-			WorkspaceID: value.WorkspaceID, ResourceType: "audit_export", ResourceID: value.ArtifactID,
+			TenantID: value.TenantID, ResourceType: "audit_export", ResourceID: value.ArtifactID,
 		},
 		Owner: exportOperationOwner, Kind: exportOperationKind, ActionKey: exportOperationActionKey,
 		IdempotencyKey: value.IdempotencyKey, RequestFingerprint: fingerprint,
@@ -454,7 +454,7 @@ func validatePrepareOperationReceipt(receipt sharedoperation.Receipt, command sh
 
 func exportOperationFingerprint(value contract.ExportArtifact) string {
 	digest := sha256.Sum256([]byte(strings.Join([]string{
-		"domainry-audit/export-prepare/v1", value.WorkspaceID, value.RequesterUserID,
+		"domainry-audit/export-prepare/v1", value.TenantID, value.RequesterUserID,
 		value.ScopeSHA256, value.AuthorizationScopeSHA256,
 	}, "\x00")))
 	return hex.EncodeToString(digest[:])
@@ -489,7 +489,7 @@ func exportRequesterAllowed(createdBy, requesterUserID string, scope auditreposi
 }
 
 func validateExport(value contract.ExportArtifact) error {
-	if entityid.Validate("art", value.ArtifactID) != nil || strings.TrimSpace(value.WorkspaceID) == "" || strings.TrimSpace(value.RequesterUserID) == "" || strings.TrimSpace(value.IdempotencyKey) == "" || strings.TrimSpace(value.ScopeSHA256) == "" || strings.TrimSpace(value.AuthorizationScopeSHA256) == "" || strings.TrimSpace(value.TokenSHA256) == "" || strings.TrimSpace(value.ContentSHA256) == "" || strings.TrimSpace(value.AuditIdentity) == "" || value.RowCount < 1 || len(value.Content) == 0 {
+	if entityid.Validate("art", value.ArtifactID) != nil || strings.TrimSpace(value.TenantID) == "" || strings.TrimSpace(value.RequesterUserID) == "" || strings.TrimSpace(value.IdempotencyKey) == "" || strings.TrimSpace(value.ScopeSHA256) == "" || strings.TrimSpace(value.AuthorizationScopeSHA256) == "" || strings.TrimSpace(value.TokenSHA256) == "" || strings.TrimSpace(value.ContentSHA256) == "" || strings.TrimSpace(value.AuditIdentity) == "" || value.RowCount < 1 || len(value.Content) == 0 {
 		return fmt.Errorf("complete audit export identity, scope, and content are required")
 	}
 	return nil
@@ -500,6 +500,6 @@ func sameExportRequest(left, right contract.ExportArtifact) bool {
 }
 
 func exportID(value contract.ExportArtifact) string {
-	sum := sha256.Sum256([]byte(value.WorkspaceID + "\x00" + value.RequesterUserID + "\x00audit_events\x00" + value.IdempotencyKey))
+	sum := sha256.Sum256([]byte(value.TenantID + "\x00" + value.RequesterUserID + "\x00audit_events\x00" + value.IdempotencyKey))
 	return "audexp_" + hex.EncodeToString(sum[:16])
 }

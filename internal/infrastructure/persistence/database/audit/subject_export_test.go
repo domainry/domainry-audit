@@ -8,10 +8,10 @@ import (
 func TestSubjectExportSeparatesPhysicalAndBusinessIDs(t *testing.T) {
 	db, renderer := openAuditStoreTestDatabase(t)
 	store := NewStore(db, renderer)
-	appendAuditStoreTestEvent(t, store, "exported", "workspace", "subject", "")
-	appendAuditStoreTestEvent(t, store, "other-actor", "workspace", "other", "")
-	appendAuditStoreTestEvent(t, store, "other-workspace", "other-workspace", "subject", "")
-	raw, err := store.ExportSubject(t.Context(), "workspace", "subject")
+	appendAuditStoreTestEvent(t, store, "exported", "tenant", "subject", "")
+	appendAuditStoreTestEvent(t, store, "other-actor", "tenant", "other", "")
+	appendAuditStoreTestEvent(t, store, "other-tenant", "other-tenant", "subject", "")
+	raw, err := store.ExportSubject(t.Context(), "tenant", "subject")
 	if err != nil {
 		t.Fatal(err)
 	}

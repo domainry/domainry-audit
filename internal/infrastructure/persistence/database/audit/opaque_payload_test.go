@@ -13,7 +13,7 @@ func TestAuditOwnsNumericEventInstantButPreservesOpaquePayloads(t *testing.T) {
 	store := NewStore(db, renderer)
 	instant := time.Date(2026, 9, 25, 12, 0, 0, 123_000_000, time.FixedZone("local", 8*3600))
 	event := contract.Event{
-		AuditEventID: auditStoreTestEventID("opaque-payload"), WorkspaceID: "workspace", Family: contract.EventFamilyBusinessEntity,
+		AuditEventID: auditStoreTestEventID("opaque-payload"), TenantID: "tenant", Family: contract.EventFamilyBusinessEntity,
 		Event: "record.updated", ActorID: "user", CreatedAt: instant.Format(time.RFC3339Nano),
 		Metadata: map[string]any{"created_at": "business-provided-label"},
 		Before:   map[string]any{"updated_at": "opaque external value"},
@@ -45,7 +45,7 @@ func TestAuditOwnsNumericEventInstantButPreservesOpaquePayloads(t *testing.T) {
 			t.Fatalf("stored payload=%s err=%v", item.raw, err)
 		}
 	}
-	events, err := store.List(t.Context(), event.WorkspaceID, contract.Query{Event: event.Event})
+	events, err := store.List(t.Context(), event.TenantID, contract.Query{Event: event.Event})
 	if err != nil || len(events) != 1 || events[0].Metadata["created_at"] != event.Metadata["created_at"] || events[0].Before["updated_at"] != event.Before["updated_at"] || events[0].After["updated_at"] != float64(instant.UnixMilli()) {
 		t.Fatalf("events=%+v err=%v", events, err)
 	}

@@ -34,7 +34,7 @@ func Migrations(renderer modulehost.Dialect, profile Profile) ([]modulehost.Sche
 	if profile == nil {
 		return nil, fmt.Errorf("Audit database engine is required")
 	}
-	eventTable, _, err := ormschema.NewTable(renderer, EventsTableName).Columns(auditColumns()...).PrimaryKey("id").Unique("audit_event_id").Unique("workspace_id", "idempotency_key").Build()
+	eventTable, _, err := ormschema.NewTable(renderer, EventsTableName).Columns(auditColumns()...).PrimaryKey("id").Unique("audit_event_id").Unique("tenant_id", "idempotency_key").Build()
 	if err != nil {
 		return nil, fmt.Errorf("build Audit table %s: %w", EventsTableName, err)
 	}
@@ -44,13 +44,13 @@ func Migrations(renderer modulehost.Dialect, profile Profile) ([]modulehost.Sche
 		unique      bool
 		columns     []string
 	}{
-		{EventsTableName, "idx_audit_event_cursor", false, []string{"workspace_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_actor_cursor", false, []string{"workspace_id", "actor_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_actor_org_cursor", false, []string{"workspace_id", "actor_org_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_record_cursor", false, []string{"workspace_id", "object_key", "record_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_operation_cursor", false, []string{"workspace_id", "operation_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_causation_cursor", false, []string{"workspace_id", "causation_id", "created_at", "id"}},
-		{EventsTableName, "idx_audit_event_owner_run_cursor", false, []string{"workspace_id", "owner_run_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_cursor", false, []string{"tenant_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_actor_cursor", false, []string{"tenant_id", "actor_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_actor_org_cursor", false, []string{"tenant_id", "actor_org_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_record_cursor", false, []string{"tenant_id", "object_key", "record_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_operation_cursor", false, []string{"tenant_id", "operation_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_causation_cursor", false, []string{"tenant_id", "causation_id", "created_at", "id"}},
+		{EventsTableName, "idx_audit_event_owner_run_cursor", false, []string{"tenant_id", "owner_run_id", "created_at", "id"}},
 	}
 	for _, index := range indexes {
 		columns := index.columns
@@ -81,9 +81,9 @@ func Migrations(renderer modulehost.Dialect, profile Profile) ([]modulehost.Sche
 
 func SchemaOwnership() []schemaownership.Table {
 	return []schemaownership.Table{{
-		Name: EventsTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, WorkspaceScope: schemaownership.ScopeWorkspace,
+		Name: EventsTableName, Owner: MigrationOwner, Kind: schemaownership.KindEntity, TenantScope: schemaownership.ScopeTenant,
 		RetentionClass: schemaownership.RetentionLegalAudit, PrimaryKey: []string{"id"}, EntityIDColumn: "audit_event_id", EntityIDPrefix: "audevt", BusinessKey: []string{"audit_event_id"},
-		BoundedQueryPath: "workspace cursor and actor, organization, record, operation, causation or owner-run cursors enforce a maximum page size",
+		BoundedQueryPath: "tenant cursor and actor, organization, record, operation, causation or owner-run cursors enforce a maximum page size",
 		DeletionPolicy:   "append-only event identity is retained; typed subject erasure anonymizes personal projections atomically, while policy-governed archival and purge must respect legal holds",
 	}}
 }
@@ -96,7 +96,7 @@ func schemaBaseline(profile Profile) (modulehost.SchemaBaseline, error) {
 		kind              ColumnKind
 		nullable, primary bool
 	}{
-		{"id", BigInt, false, true}, {"audit_event_id", Key191, false, false}, {"idempotency_key", Key191, true, false}, {"workspace_id", Key191, false, false}, {"family", Key191, false, false}, {"event", Key191, false, false},
+		{"id", BigInt, false, true}, {"audit_event_id", Key191, false, false}, {"idempotency_key", Key191, true, false}, {"tenant_id", Key191, false, false}, {"family", Key191, false, false}, {"event", Key191, false, false},
 		{"object_key", Key191, true, false}, {"record_id", Key191, true, false}, {"actor_id", Key191, true, false}, {"actor_org_id", Key191, true, false},
 		{"operation_id", Key191, true, false}, {"causation_id", Key191, true, false}, {"owner_run_id", Key191, true, false},
 		{"role_key", Key191, true, false}, {"summary", Long, true, false}, {"metadata_json", JSON, false, false},
@@ -115,7 +115,7 @@ func schemaBaseline(profile Profile) (modulehost.SchemaBaseline, error) {
 
 func auditColumns() []ormschema.ColumnDefinition {
 	return []ormschema.ColumnDefinition{
-		ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("audit_event_id", ormschema.TextKey(96)), ormschema.Column("idempotency_key", ormschema.TextKey(191)), required("workspace_id", ormschema.TextKey(191)), required("family", ormschema.TextKey(191)), required("event", ormschema.TextKey(191)),
+		ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("audit_event_id", ormschema.TextKey(96)), ormschema.Column("idempotency_key", ormschema.TextKey(191)), required("tenant_id", ormschema.TextKey(191)), required("family", ormschema.TextKey(191)), required("event", ormschema.TextKey(191)),
 		ormschema.Column("object_key", ormschema.TextKey(191)), ormschema.Column("record_id", ormschema.TextKey(191)),
 		ormschema.Column("actor_id", ormschema.TextKey(191)), ormschema.Column("actor_org_id", ormschema.TextKey(191)),
 		ormschema.Column("operation_id", ormschema.TextKey(191)), ormschema.Column("causation_id", ormschema.TextKey(191)), ormschema.Column("owner_run_id", ormschema.TextKey(191)),

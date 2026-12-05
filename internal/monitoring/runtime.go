@@ -15,7 +15,7 @@ type appendBucket struct {
 }
 
 // RuntimeState records the actual synchronous Audit append boundary. It uses
-// bounded minute buckets and never records workspace, actor, event, or payload
+// bounded minute buckets and never records tenant, actor, event, or payload
 // dimensions.
 type RuntimeState struct {
 	mu      sync.Mutex

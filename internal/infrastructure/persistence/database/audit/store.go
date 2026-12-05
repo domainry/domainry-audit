@@ -108,7 +108,7 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 	}
 	actorOrgID := eventActorOrgID(event)
 	contentBytes := auditEventContentBytes(event, actorOrgID, metadata, before, after)
-	queryValue, args, err := query.NewWorkspaceInsertBuilder(s.renderer, "_audit_events", event.WorkspaceID).Columns("audit_event_id", "idempotency_key", "family", "event", "object_key", "record_id", "actor_id", "actor_org_id", "operation_id", "causation_id", "owner_run_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "content_bytes", "created_at").Values(event.AuditEventID, nullableIdentity(event.IdempotencyKey), event.Family, event.Event, event.ObjectKey, event.RecordID, event.ActorID, nullableIdentity(actorOrgID), nullableIdentity(event.OperationID), nullableIdentity(event.CausationID), nullableIdentity(event.OwnerRunID), event.RoleKey, event.Summary, string(metadata), string(before), string(after), contentBytes, createdAt).Build()
+	queryValue, args, err := query.NewTenantInsertBuilder(s.renderer, "_audit_events", event.TenantID).Columns("audit_event_id", "idempotency_key", "family", "event", "object_key", "record_id", "actor_id", "actor_org_id", "operation_id", "causation_id", "owner_run_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "content_bytes", "created_at").Values(event.AuditEventID, nullableIdentity(event.IdempotencyKey), event.Family, event.Event, event.ObjectKey, event.RecordID, event.ActorID, nullableIdentity(actorOrgID), nullableIdentity(event.OperationID), nullableIdentity(event.CausationID), nullableIdentity(event.OwnerRunID), event.RoleKey, event.Summary, string(metadata), string(before), string(after), contentBytes, createdAt).Build()
 	if err != nil {
 		return event, err
 	}
@@ -117,7 +117,7 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 		if strings.TrimSpace(event.IdempotencyKey) != "" {
 			lookupPredicate = query.Equal("idempotency_key", strings.TrimSpace(event.IdempotencyKey))
 		}
-		lookup, lookupArgs, buildErr := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", event.WorkspaceID).
+		lookup, lookupArgs, buildErr := query.NewTenantSelectBuilder(s.renderer, "_audit_events", event.TenantID).
 			Columns("id", "audit_event_id", "family", "event", "object_key", "record_id", "actor_id", "actor_org_id", "operation_id", "causation_id", "owner_run_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "created_at").
 			Where(lookupPredicate).Limit(1).Build()
 		if buildErr != nil {
@@ -133,7 +133,7 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 		}
 		return event, fmt.Errorf("insert audit event: %w", err)
 	}
-	lookup, lookupArgs, buildErr := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", event.WorkspaceID).Columns("id").Where(query.Equal("audit_event_id", event.AuditEventID)).Limit(1).Build()
+	lookup, lookupArgs, buildErr := query.NewTenantSelectBuilder(s.renderer, "_audit_events", event.TenantID).Columns("id").Where(query.Equal("audit_event_id", event.AuditEventID)).Limit(1).Build()
 	if buildErr != nil {
 		return event, fmt.Errorf("build audit event identity lookup: %w", buildErr)
 	}
@@ -145,7 +145,7 @@ func (s *Store) insert(ctx context.Context, exec eventExecutor, event contract.E
 
 func auditEventContentBytes(event contract.Event, actorOrgID string, metadata, before, after []byte) int64 {
 	values := []string{
-		event.AuditEventID, event.IdempotencyKey, event.WorkspaceID, event.Family, event.Event,
+		event.AuditEventID, event.IdempotencyKey, event.TenantID, event.Family, event.Event,
 		event.ObjectKey, event.RecordID, event.ActorID, actorOrgID, event.OperationID,
 		event.CausationID, event.OwnerRunID, event.RoleKey, event.Summary,
 	}
@@ -156,25 +156,25 @@ func auditEventContentBytes(event contract.Event, actorOrgID string, metadata, b
 	return int64(total)
 }
 
-func (s *Store) List(ctx context.Context, workspaceID string, queryValue contract.Query) ([]contract.Event, error) {
-	if strings.TrimSpace(workspaceID) == "" {
-		return nil, fmt.Errorf("audit query workspace is required")
+func (s *Store) List(ctx context.Context, tenantID string, queryValue contract.Query) ([]contract.Event, error) {
+	if strings.TrimSpace(tenantID) == "" {
+		return nil, fmt.Errorf("audit query tenant is required")
 	}
-	return s.list(ctx, strings.TrimSpace(workspaceID), true, queryValue, auditrepository.AllDataScope())
+	return s.list(ctx, strings.TrimSpace(tenantID), true, queryValue, auditrepository.AllDataScope())
 }
 
-func (s *Store) ListWithinDataScope(ctx context.Context, workspaceID string, queryValue contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
-	if strings.TrimSpace(workspaceID) == "" {
-		return nil, fmt.Errorf("audit query workspace is required")
+func (s *Store) ListWithinDataScope(ctx context.Context, tenantID string, queryValue contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
+	if strings.TrimSpace(tenantID) == "" {
+		return nil, fmt.Errorf("audit query tenant is required")
 	}
-	return s.list(ctx, strings.TrimSpace(workspaceID), true, queryValue, scope.Normalized())
+	return s.list(ctx, strings.TrimSpace(tenantID), true, queryValue, scope.Normalized())
 }
 
 func (s *Store) ListSystem(ctx context.Context, queryValue contract.Query) ([]contract.Event, error) {
 	return s.list(ctx, "", false, queryValue, auditrepository.AllDataScope())
 }
 
-func (s *Store) list(ctx context.Context, workspaceID string, scoped bool, queryValue contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
+func (s *Store) list(ctx context.Context, tenantID string, scoped bool, queryValue contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
 	limit := queryValue.Limit
 	if limit <= 0 {
 		limit = 100
@@ -242,11 +242,11 @@ func (s *Store) list(ctx context.Context, workspaceID string, scoped bool, query
 	}
 	var b *query.SelectBuilder
 	if scoped {
-		b = query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", workspaceID)
+		b = query.NewTenantSelectBuilder(s.renderer, "_audit_events", tenantID)
 	} else {
 		b = query.NewSelectBuilder(s.renderer, "_audit_events")
 	}
-	b.Columns("id", "audit_event_id", "workspace_id", "operation_id", "causation_id", "owner_run_id", "family", "event", "object_key", "record_id", "actor_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "created_at").OrderBy(query.Descending("created_at"), query.Descending("id")).Limit(limit)
+	b.Columns("id", "audit_event_id", "tenant_id", "operation_id", "causation_id", "owner_run_id", "family", "event", "object_key", "record_id", "actor_id", "role_key", "summary", "metadata_json", "before_json", "after_json", "created_at").OrderBy(query.Descending("created_at"), query.Descending("id")).Limit(limit)
 	if len(predicates) > 0 {
 		b.Where(query.And(predicates...))
 	}
@@ -265,7 +265,7 @@ func (s *Store) list(ctx context.Context, workspaceID string, scoped bool, query
 		var metadata, before, after string
 		var created int64
 		var operationID, causationID, ownerRunID sql.NullString
-		if err := rows.Scan(&e.ID, &e.AuditEventID, &e.WorkspaceID, &operationID, &causationID, &ownerRunID, &e.Family, &e.Event, &e.ObjectKey, &e.RecordID, &e.ActorID, &e.RoleKey, &e.Summary, &metadata, &before, &after, &created); err != nil {
+		if err := rows.Scan(&e.ID, &e.AuditEventID, &e.TenantID, &operationID, &causationID, &ownerRunID, &e.Family, &e.Event, &e.ObjectKey, &e.RecordID, &e.ActorID, &e.RoleKey, &e.Summary, &metadata, &before, &after, &created); err != nil {
 			return nil, err
 		}
 		e.OperationID, e.CausationID, e.OwnerRunID = operationID.String, causationID.String, ownerRunID.String
@@ -325,10 +325,10 @@ func scopeValues(values []string) []any {
 	return result
 }
 
-func (s *Store) Options(ctx context.Context, workspaceID string, queryValue contract.OptionQuery) ([]contract.Option, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("audit option workspace is required")
+func (s *Store) Options(ctx context.Context, tenantID string, queryValue contract.OptionQuery) ([]contract.Option, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return nil, fmt.Errorf("audit option tenant is required")
 	}
 	field := strings.TrimSpace(queryValue.Field)
 	switch field {
@@ -364,7 +364,7 @@ func (s *Store) Options(ctx context.Context, workspaceID string, queryValue cont
 		predicates = append(predicates, query.LikeEscaped(field, "%"+escapeSQLLike(value)+"%"))
 	}
 	count := query.CountAll()
-	statement, args, err := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", workspaceID).Projections(query.Project(query.Column(field)), query.Project(count)).Where(query.And(predicates...)).GroupBy(query.Column(field)).OrderBy(query.DescendingExpression(count), query.Ascending(field)).Limit(limit).Build()
+	statement, args, err := query.NewTenantSelectBuilder(s.renderer, "_audit_events", tenantID).Projections(query.Project(query.Column(field)), query.Project(count)).Where(query.And(predicates...)).GroupBy(query.Column(field)).OrderBy(query.DescendingExpression(count), query.Ascending(field)).Limit(limit).Build()
 	if err != nil {
 		return nil, fmt.Errorf("build audit option list: %w", err)
 	}

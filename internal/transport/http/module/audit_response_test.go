@@ -31,8 +31,8 @@ func TestEveryAuditResponsePublishesTheSameTraceFields(t *testing.T) {
 				t.Fatalf("response %d %s=%v want=%v", index, key, item[key], want)
 			}
 		}
-		if _, exposed := item["workspace_id"]; exposed {
-			t.Fatalf("response %d exposes physical workspace_id", index)
+		if _, exposed := item["tenant_id"]; exposed {
+			t.Fatalf("response %d exposes physical tenant_id", index)
 		}
 	}
 }

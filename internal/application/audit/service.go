@@ -84,32 +84,32 @@ func (s *Service) recordAppend(startedAt time.Time, err error) {
 		s.appendObserver.RecordAppend(time.Since(startedAt), err)
 	}
 }
-func (s *Service) List(ctx context.Context, workspaceID string, query contract.Query) ([]contract.Event, error) {
-	return s.store.List(ctx, workspaceID, query)
+func (s *Service) List(ctx context.Context, tenantID string, query contract.Query) ([]contract.Event, error) {
+	return s.store.List(ctx, tenantID, query)
 }
-func (s *Service) ListWithinDataScope(ctx context.Context, workspaceID string, query contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
-	return s.store.ListWithinDataScope(ctx, workspaceID, query, scope)
+func (s *Service) ListWithinDataScope(ctx context.Context, tenantID string, query contract.Query, scope auditrepository.DataScope) ([]contract.Event, error) {
+	return s.store.ListWithinDataScope(ctx, tenantID, query, scope)
 }
 func (s *Service) ListSystem(ctx context.Context, query contract.Query) ([]contract.Event, error) {
 	return s.store.ListSystem(ctx, query)
 }
-func (s *Service) Options(ctx context.Context, workspaceID string, query contract.OptionQuery) ([]contract.Option, error) {
-	return s.store.Options(ctx, workspaceID, query)
+func (s *Service) Options(ctx context.Context, tenantID string, query contract.OptionQuery) ([]contract.Option, error) {
+	return s.store.Options(ctx, tenantID, query)
 }
-func (s *Service) PreviewSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
-	return s.store.PreviewSubject(ctx, workspaceID, identity)
+func (s *Service) PreviewSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
+	return s.store.PreviewSubject(ctx, tenantID, identity)
 }
-func (s *Service) ExportSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
-	return s.store.ExportSubject(ctx, workspaceID, identity)
+func (s *Service) ExportSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
+	return s.store.ExportSubject(ctx, tenantID, identity)
 }
-func (s *Service) EraseSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
-	return s.store.EraseSubject(ctx, workspaceID, identity)
+func (s *Service) EraseSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
+	return s.store.EraseSubject(ctx, tenantID, identity)
 }
 
-func (s *Service) EraseSubjectResources(ctx context.Context, workspaceID, identity string, resources []contract.SubjectResource) (json.RawMessage, error) {
+func (s *Service) EraseSubjectResources(ctx context.Context, tenantID, identity string, resources []contract.SubjectResource) (json.RawMessage, error) {
 	store, ok := s.store.(contract.SubjectResourceLifecycle)
 	if !ok {
 		return nil, fmt.Errorf("audit subject resource erasure unavailable")
 	}
-	return store.EraseSubjectResources(ctx, workspaceID, identity, resources)
+	return store.EraseSubjectResources(ctx, tenantID, identity, resources)
 }

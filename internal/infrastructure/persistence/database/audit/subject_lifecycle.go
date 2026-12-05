@@ -13,8 +13,8 @@ import (
 	"github.com/domainry/domainry-orm/query"
 )
 
-func (s *Store) PreviewSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
-	statement, args, err := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", workspaceID).Projections(query.Project(query.CountAll())).Where(query.Equal("actor_id", identity)).Build()
+func (s *Store) PreviewSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
+	statement, args, err := query.NewTenantSelectBuilder(s.renderer, "_audit_events", tenantID).Projections(query.Project(query.CountAll())).Where(query.Equal("actor_id", identity)).Build()
 	if err != nil {
 		return nil, err
 	}
@@ -25,14 +25,14 @@ func (s *Store) PreviewSubject(ctx context.Context, workspaceID, identity string
 	return json.Marshal(map[string]int64{"audit_references": count})
 }
 
-func (s *Store) ExportSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
+func (s *Store) ExportSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
 	columns := []string{"audit_event_id", "event", "object_key", "record_id", "summary"}
 	projections := []query.Projection{query.Project(query.Column("id"))}
 	for _, column := range columns {
 		projections = append(projections, query.Project(query.Coalesce(query.Column(column), query.Value(""))))
 	}
 	projections = append(projections, query.Project(query.Column("created_at")))
-	statement, args, err := query.NewWorkspaceSelectBuilder(s.renderer, "_audit_events", workspaceID).Projections(projections...).Where(query.Equal("actor_id", identity)).OrderBy(query.Ascending("created_at")).Build()
+	statement, args, err := query.NewTenantSelectBuilder(s.renderer, "_audit_events", tenantID).Projections(projections...).Where(query.Equal("actor_id", identity)).OrderBy(query.Ascending("created_at")).Build()
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +57,13 @@ func (s *Store) ExportSubject(ctx context.Context, workspaceID, identity string)
 	return json.Marshal(items)
 }
 
-func (s *Store) EraseSubject(ctx context.Context, workspaceID, identity string) (json.RawMessage, error) {
-	return s.EraseSubjectResources(ctx, workspaceID, identity, nil)
+func (s *Store) EraseSubject(ctx context.Context, tenantID, identity string) (json.RawMessage, error) {
+	return s.EraseSubjectResources(ctx, tenantID, identity, nil)
 }
 
-func (s *Store) EraseSubjectResources(ctx context.Context, workspaceID, identity string, resources []contract.SubjectResource) (json.RawMessage, error) {
-	workspaceID, identity = strings.TrimSpace(workspaceID), strings.TrimSpace(identity)
-	if workspaceID == "" || identity == "" {
+func (s *Store) EraseSubjectResources(ctx context.Context, tenantID, identity string, resources []contract.SubjectResource) (json.RawMessage, error) {
+	tenantID, identity = strings.TrimSpace(tenantID), strings.TrimSpace(identity)
+	if tenantID == "" || identity == "" {
 		return nil, fmt.Errorf("audit subject identity is required")
 	}
 	predicates := []query.Predicate{query.Equal("actor_id", identity)}
@@ -73,7 +73,7 @@ func (s *Store) EraseSubjectResources(ctx context.Context, workspaceID, identity
 		}
 		predicates = append(predicates, query.And(query.Equal("object_key", resource.ObjectKey), query.Equal("record_id", resource.RecordID)))
 	}
-	sum := sha256.Sum256([]byte(workspaceID + "\x00" + identity))
+	sum := sha256.Sum256([]byte(tenantID + "\x00" + identity))
 	anonymous := "erased-" + hex.EncodeToString(sum[:12])
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -84,7 +84,7 @@ func (s *Store) EraseSubjectResources(ctx context.Context, workspaceID, identity
 	// One source-owned transaction covers actor data and every declared record.
 	// Keep event identity and time, but remove historical personal snapshots.
 	for _, predicate := range predicates {
-		statement, args, err := query.NewWorkspaceUpdateBuilder(s.renderer, "_audit_events", workspaceID).
+		statement, args, err := query.NewTenantUpdateBuilder(s.renderer, "_audit_events", tenantID).
 			Set("summary", "[erased]").Set("metadata_json", "{}").Set("before_json", "null").Set("after_json", "null").Where(predicate).Build()
 		if err != nil {
 			return nil, err
@@ -99,7 +99,7 @@ func (s *Store) EraseSubjectResources(ctx context.Context, workspaceID, identity
 		}
 		changed += count
 	}
-	statement, args, err := query.NewWorkspaceUpdateBuilder(s.renderer, "_audit_events", workspaceID).
+	statement, args, err := query.NewTenantUpdateBuilder(s.renderer, "_audit_events", tenantID).
 		Set("actor_id", anonymous).Set("actor_org_id", nil).Set("role_key", "").Where(query.Equal("actor_id", identity)).Build()
 	if err != nil {
 		return nil, err

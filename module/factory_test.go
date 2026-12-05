@@ -154,7 +154,7 @@ func TestModuleUsesBorrowedHostDatabase(t *testing.T) {
 	if _, ok := monitoringBinding.MonitoringProvider().(monitoringmodulehost.TraceDetailResolver); !ok {
 		t.Fatal("Audit Monitoring provider omitted its source-owned Trace detail resolver")
 	}
-	if _, err = binding.Appender().Append(t.Context(), contract.AppendRequest{Family: contract.EventFamilyBusinessEntity, Event: "record.updated", ObjectKey: "record", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}}); err != nil {
+	if _, err = binding.Appender().Append(t.Context(), contract.AppendRequest{Family: contract.EventFamilyBusinessEntity, Event: "record.updated", ObjectKey: "record", Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}}); err != nil {
 		t.Fatal(err)
 	}
 	var count int
@@ -217,7 +217,7 @@ func TestTransactionalAppendClassificationReplayAndSubjectLifecycle(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := contract.AppendRequest{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", IdempotencyKey: "one", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}}
+	request := contract.AppendRequest{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", IdempotencyKey: "one", Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}}
 	if _, err = binding.TransactionalAppender().AppendWithin(t.Context(), testTransaction{tx}, request); err != nil {
 		t.Fatal(err)
 	}
@@ -227,18 +227,18 @@ func TestTransactionalAppendClassificationReplayAndSubjectLifecycle(t *testing.T
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	events, err := binding.Reader().List(t.Context(), "workspace", contract.Query{Class: contract.EventClassGovernance})
+	events, err := binding.Reader().List(t.Context(), "tenant", contract.Query{Class: contract.EventClassGovernance})
 	if err != nil || len(events) != 1 {
 		t.Fatalf("events=%v err=%v", events, err)
 	}
-	preview, err := binding.SubjectLifecycle().PreviewSubject(t.Context(), "workspace", "user")
+	preview, err := binding.SubjectLifecycle().PreviewSubject(t.Context(), "tenant", "user")
 	if err != nil || string(preview) != `{"audit_references":1}` {
 		t.Fatalf("preview=%s err=%v", preview, err)
 	}
-	if _, err = binding.SubjectLifecycle().EraseSubject(t.Context(), "workspace", "user"); err != nil {
+	if _, err = binding.SubjectLifecycle().EraseSubject(t.Context(), "tenant", "user"); err != nil {
 		t.Fatal(err)
 	}
-	events, err = binding.Reader().List(t.Context(), "workspace", contract.Query{})
+	events, err = binding.Reader().List(t.Context(), "tenant", contract.Query{})
 	if err != nil || len(events) != 1 || events[0].ActorID == "user" {
 		t.Fatalf("events=%v err=%v", events, err)
 	}
@@ -259,7 +259,7 @@ func TestBusinessExportFiltersAndRechecksSourceRecords(t *testing.T) {
 	for _, recordID := range []string{"visible", "private"} {
 		if _, err := binding.Appender().Append(t.Context(), contract.AppendRequest{
 			Family: contract.EventFamilyBusinessEntity, Event: "note.updated", ObjectKey: "note", RecordID: recordID,
-			Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}, Summary: recordID,
+			Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}, Summary: recordID,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +271,7 @@ func TestBusinessExportFiltersAndRechecksSourceRecords(t *testing.T) {
 		}
 		return nil
 	})
-	principal := contract.ExportPrincipal{WorkspaceID: "workspace", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1"}
+	principal := contract.ExportPrincipal{TenantID: "tenant", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1"}
 	prepared, err := binding.Exporter().PrepareExport(t.Context(), contract.ExportRequest{}, "scope-test", principal)
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +304,7 @@ func TestBusinessExportScansPastUnreadableEvents(t *testing.T) {
 	appendEvent := func(recordID string) {
 		if _, err := binding.Appender().Append(t.Context(), contract.AppendRequest{
 			Family: contract.EventFamilyBusinessEntity, Event: "note.updated", ObjectKey: "note", RecordID: recordID,
-			Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}, Summary: recordID,
+			Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}, Summary: recordID,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -319,7 +319,7 @@ func TestBusinessExportScansPastUnreadableEvents(t *testing.T) {
 		}
 		return nil
 	})
-	principal := contract.ExportPrincipal{WorkspaceID: "workspace", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1"}
+	principal := contract.ExportPrincipal{TenantID: "tenant", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1"}
 	prepared, err := binding.Exporter().PrepareExport(t.Context(), contract.ExportRequest{}, "scan-test", principal)
 	if err != nil {
 		t.Fatal(err)
@@ -345,12 +345,12 @@ func TestBusinessExportLifecycleIsOwnedByModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = binding.Appender().Append(t.Context(), contract.AppendRequest{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "one", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user", RoleKey: "member", RequestID: "source-request"}, Metadata: map[string]any{"result": "completed", "reason": "order_fulfilled"}})
+	_, err = binding.Appender().Append(t.Context(), contract.AppendRequest{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "one", Actor: contract.Actor{TenantID: "tenant", SubjectID: "user", RoleKey: "member", RequestID: "source-request"}, Metadata: map[string]any{"result": "completed", "reason": "order_fulfilled"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	binding.Exporter().ConfigureExport([]byte("0123456789abcdef0123456789abcdef"), func(context.Context, contract.ExportFilter, contract.ExportPrincipal) error { return nil })
-	principal := contract.ExportPrincipal{WorkspaceID: "workspace", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1", RequestID: "prepare-request-1"}
+	principal := contract.ExportPrincipal{TenantID: "tenant", UserID: "user", RoleKey: "member", AuthorizationRevision: "r1", RequestID: "prepare-request-1"}
 	prepared, err := binding.Exporter().PrepareExport(t.Context(), contract.ExportRequest{}, "idem-1", principal)
 	if err != nil {
 		t.Fatal(err)
@@ -382,10 +382,10 @@ func TestBusinessExportLifecycleIsOwnedByModule(t *testing.T) {
 	if !slices.Equal(rows[0], wantHeader) || rows[1][5] != "member" || rows[1][6] != "source-request" || rows[1][7] != "completed" || rows[1][8] != "order_fulfilled" {
 		t.Fatalf("csv=%v", rows)
 	}
-	if _, _, err = binding.Exporter().DownloadExport(t.Context(), prepared.DownloadToken, contract.ExportPrincipal{WorkspaceID: "workspace", UserID: "other", RoleKey: "member", AuthorizationRevision: "r1"}); err == nil {
+	if _, _, err = binding.Exporter().DownloadExport(t.Context(), prepared.DownloadToken, contract.ExportPrincipal{TenantID: "tenant", UserID: "other", RoleKey: "member", AuthorizationRevision: "r1"}); err == nil {
 		t.Fatal("requester mismatch accepted")
 	}
-	events, err := binding.Reader().List(t.Context(), "workspace", contract.Query{Limit: 100})
+	events, err := binding.Reader().List(t.Context(), "tenant", contract.Query{Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestModuleOwnsAuditProductHTTPAdapter(t *testing.T) {
 
 	_, err = binding.Appender().Append(t.Context(), contract.AppendRequest{
 		Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "one",
-		Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user", RoleKey: "member"}, Summary: "completed",
+		Actor: contract.Actor{TenantID: "tenant", SubjectID: "user", RoleKey: "member"}, Summary: "completed",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -536,7 +536,7 @@ func TestBusinessAuditPagesExcludeUnreadableSourceRecords(t *testing.T) {
 	for _, recordID := range []string{"public-one", "private", "public-two"} {
 		event, appendErr := binding.Appender().Append(t.Context(), contract.AppendRequest{
 			Family: contract.EventFamilyBusinessEntity, Event: "note.updated", ObjectKey: "note", RecordID: recordID,
-			Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}, Summary: recordID,
+			Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}, Summary: recordID,
 		})
 		if appendErr != nil {
 			t.Fatal(appendErr)
@@ -599,10 +599,10 @@ func TestAuditHTTPAdapterKeepsExactPermissionDataScopesIndependent(t *testing.T)
 		t.Fatal(err)
 	}
 	for _, event := range []contract.AppendRequest{
-		{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "one", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}},
-		{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "two", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "other"}},
-		{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: "one", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "user"}},
-		{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: "two", Actor: contract.Actor{WorkspaceID: "workspace", SubjectID: "other"}},
+		{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "one", Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}},
+		{Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "two", Actor: contract.Actor{TenantID: "tenant", SubjectID: "other"}},
+		{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: "one", Actor: contract.Actor{TenantID: "tenant", SubjectID: "user"}},
+		{Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: "two", Actor: contract.Actor{TenantID: "tenant", SubjectID: "other"}},
 	} {
 		if _, err := binding.Appender().Append(t.Context(), event); err != nil {
 			t.Fatal(err)
@@ -675,10 +675,10 @@ func auditHTTPTestPrincipalWithScopes(userID string, permissions map[string][]id
 	}
 	bundle := identitysdk.AccessBundle{
 		ContractVersion: identitysdk.CurrentPolicyBundleVersion, AuthorizationRevision: "r1", ExpiresAt: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC),
-		Subject: identitysdk.Subject{WorkspaceID: "workspace", SubjectID: identitysdk.SubjectID(userID)}, FunctionGrants: grants, DataPolicies: policies,
+		Subject: identitysdk.Subject{TenantID: "tenant", SubjectID: identitysdk.SubjectID(userID)}, FunctionGrants: grants, DataPolicies: policies,
 	}
 	return identitysdk.Principal{
-		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, WorkspaceID: "workspace", UserID: userID, RoleKey: "member", AuthorizationRevision: "r1", AccessBundle: &bundle,
+		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, TenantID: "tenant", UserID: userID, RoleKey: "member", AuthorizationRevision: "r1", AccessBundle: &bundle,
 	}
 }
 

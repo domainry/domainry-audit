@@ -122,7 +122,7 @@ func TestIntegrationOpenModuleSubmitsSourceMigrationsToHostSingleLedger(t *testi
 	}
 }
 
-func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *testing.T) {
+func TestIntegrationPublicSDKAppendQueryIsImmutableTenantScopedAndStable(t *testing.T) {
 	_, host := openIntegrationDatabase(t)
 	now := time.Date(2026, 9, 3, 2, 0, 0, 0, time.UTC)
 	binding := openIntegrationModule(t, host, integrationClock{now: now})
@@ -130,7 +130,7 @@ func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *t
 
 	mutable := contract.AppendRequest{
 		Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ObjectKey: "order", RecordID: "record-1", Summary: "original",
-		Actor:    contract.Actor{WorkspaceID: "tenant-a", SubjectID: "actor-a", RoleKey: "member"},
+		Actor:    contract.Actor{TenantID: "tenant-a", SubjectID: "actor-a", RoleKey: "member"},
 		Metadata: map[string]any{"result": "completed"}, Before: map[string]any{"status": "pending"}, After: map[string]any{"status": "completed"},
 	}
 	created, err := binding.Appender().Append(t.Context(), mutable)
@@ -143,7 +143,7 @@ func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *t
 
 	idempotent := contract.AppendRequest{
 		IdempotencyKey: "request-42", Family: contract.EventFamilyBusinessEntity, Event: "order.completed", ObjectKey: "order", RecordID: "record-42", Summary: "completed once",
-		Actor: contract.Actor{WorkspaceID: "tenant-a", SubjectID: "actor-a"}, Metadata: map[string]any{"result": "completed"},
+		Actor: contract.Actor{TenantID: "tenant-a", SubjectID: "actor-a"}, Metadata: map[string]any{"result": "completed"},
 	}
 	first, err := binding.Appender().Append(t.Context(), idempotent)
 	if err != nil {
@@ -159,7 +159,7 @@ func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *t
 		t.Fatal("idempotency key reuse with a different event payload was accepted")
 	}
 	if _, err := binding.Appender().Append(t.Context(), contract.AppendRequest{
-		Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ObjectKey: "order", RecordID: "foreign", Actor: contract.Actor{WorkspaceID: "tenant-b", SubjectID: "actor-b"},
+		Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ObjectKey: "order", RecordID: "foreign", Actor: contract.Actor{TenantID: "tenant-b", SubjectID: "actor-b"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +173,8 @@ func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *t
 	}
 	byID := make(map[string]contract.Event, len(events))
 	for _, event := range events {
-		if event.WorkspaceID != "tenant-a" {
-			t.Fatalf("cross-workspace event leaked: %+v", event)
+		if event.TenantID != "tenant-a" {
+			t.Fatalf("cross-tenant event leaked: %+v", event)
 		}
 		byID[event.AuditEventID] = event
 	}
@@ -195,7 +195,7 @@ func TestIntegrationPublicSDKAppendQueryIsImmutableWorkspaceScopedAndStable(t *t
 	createdAt := now.Add(-time.Hour).Format(time.RFC3339)
 	for _, id := range []string{"event-03", "event-01", "event-05", "event-02", "event-04"} {
 		if _, err := binding.PreparedAppender().AppendPrepared(t.Context(), contract.Event{
-			AuditEventID: integrationAuditEventID(id), WorkspaceID: "tenant-page", Family: contract.EventFamilyBusinessEntity, Event: "order.viewed", ActorID: "actor", Metadata: map[string]any{}, CreatedAt: createdAt,
+			AuditEventID: integrationAuditEventID(id), TenantID: "tenant-page", Family: contract.EventFamilyBusinessEntity, Event: "order.viewed", ActorID: "actor", Metadata: map[string]any{}, CreatedAt: createdAt,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +230,7 @@ func TestIntegrationPublicModuleSharesCallerTransactionCommitAndRollback(t *test
 	insertHostRecord(t, commitTx, host.dialect, "committed")
 	if _, err := binding.TransactionalAppender().AppendWithin(t.Context(), integrationTransaction{commitTx}, contract.AppendRequest{
 		IdempotencyKey: "committed", Family: contract.EventFamilyBusinessEntity, Event: "record.created", ObjectKey: "host_record", RecordID: "committed",
-		Actor: contract.Actor{WorkspaceID: "tenant-transaction", SubjectID: "actor"},
+		Actor: contract.Actor{TenantID: "tenant-transaction", SubjectID: "actor"},
 	}); err != nil {
 		_ = commitTx.Rollback()
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestIntegrationPublicModuleSharesCallerTransactionCommitAndRollback(t *test
 	insertHostRecord(t, rollbackTx, host.dialect, "rolled-back")
 	rollbackEvent, err := binding.Factory().Build(t.Context(), contract.AppendRequest{
 		IdempotencyKey: "rolled-back", Family: contract.EventFamilyBusinessEntity, Event: "record.created", ObjectKey: "host_record", RecordID: "rolled-back",
-		Actor: contract.Actor{WorkspaceID: "tenant-transaction", SubjectID: "actor"},
+		Actor: contract.Actor{TenantID: "tenant-transaction", SubjectID: "actor"},
 	})
 	if err != nil {
 		_ = rollbackTx.Rollback()
@@ -274,10 +274,10 @@ func TestIntegrationHTTPAdapterEnforcesTenantAndExactActionAuthorization(t *test
 	now := time.Date(2026, 9, 3, 4, 0, 0, 0, time.UTC)
 	binding := openIntegrationModule(t, host, integrationClock{now: now})
 	defer binding.Close(context.Background())
-	for _, workspaceID := range []string{"tenant-a", "tenant-b"} {
+	for _, tenantID := range []string{"tenant-a", "tenant-b"} {
 		if _, err := binding.Appender().Append(t.Context(), contract.AppendRequest{
-			Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: workspaceID,
-			Actor: contract.Actor{WorkspaceID: workspaceID, SubjectID: "admin"},
+			Family: contract.EventFamilyIdentityGovernance, Event: "identity.role.changed", ObjectKey: "role", RecordID: tenantID,
+			Actor: contract.Actor{TenantID: tenantID, SubjectID: "admin"},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -324,7 +324,7 @@ func TestIntegrationConcurrentIdempotentAppendConverges(t *testing.T) {
 
 	request := contract.AppendRequest{
 		IdempotencyKey: "concurrent-request", Family: contract.EventFamilyBusinessEntity, Event: "invoice.paid", ObjectKey: "invoice", RecordID: "invoice-1", Summary: "paid",
-		Actor: contract.Actor{WorkspaceID: "tenant-concurrent", SubjectID: "actor"}, Metadata: map[string]any{"result": "completed"},
+		Actor: contract.Actor{TenantID: "tenant-concurrent", SubjectID: "actor"}, Metadata: map[string]any{"result": "completed"},
 	}
 	const workers = 24
 	start := make(chan struct{})
@@ -473,14 +473,14 @@ func hostRecordIDs(t *testing.T, database *sql.DB, renderer ormdialect.Renderer)
 	return ids
 }
 
-func integrationPrincipal(now time.Time, workspaceID, userID, permission string) identitysdk.Principal {
+func integrationPrincipal(now time.Time, tenantID, userID, permission string) identitysdk.Principal {
 	resource, action, found := splitPermission(permission)
 	if !found {
 		panic("invalid test permission: " + permission)
 	}
 	bundle := identitysdk.AccessBundle{
 		ContractVersion: identitysdk.CurrentPolicyBundleVersion, AuthorizationRevision: "revision", ExpiresAt: now.Add(time.Hour),
-		Subject:        identitysdk.Subject{WorkspaceID: identitysdk.WorkspaceID(workspaceID), SubjectID: identitysdk.SubjectID(userID)},
+		Subject:        identitysdk.Subject{TenantID: identitysdk.TenantID(tenantID), SubjectID: identitysdk.SubjectID(userID)},
 		FunctionGrants: []identitysdk.FunctionGrant{{Resource: resource, Action: action, Effect: identitysdk.EffectAllow}},
 		DataPolicies: []identitysdk.DataPolicy{{
 			Key: "data-" + permission, Resource: resource, Action: action, Effect: identitysdk.EffectAllow,
@@ -488,7 +488,7 @@ func integrationPrincipal(now time.Time, workspaceID, userID, permission string)
 		}},
 	}
 	return identitysdk.Principal{
-		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, WorkspaceID: workspaceID, UserID: userID,
+		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, TenantID: tenantID, UserID: userID,
 		AuthorizationRevision: "revision", AccessBundle: &bundle,
 	}
 }

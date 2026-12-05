@@ -22,7 +22,7 @@ required metadata is absent. Query class filtering resolves to registered family
 keys, so Audit does not infer governance or operations meaning from arbitrary
 event-name substrings.
 
-The final schema installs scope-aware cursor indexes directly: Workspace
+The final schema installs scope-aware cursor indexes directly: Tenant
 timeline, actor timeline, actor-organization timeline, and Object/record
 timeline all end in `created_at, id` for stable pagination. `actor_org_id` is
 part of the initial table definition; there is no upgrade-only add-column path.
@@ -32,7 +32,7 @@ Cross-store lineage is stored in typed nullable columns, not hidden in
 `causation_id` links the upstream request/event that caused the fact, and
 `owner_run_id` links a durable owner aggregate such as a Workflow execution,
 Lifecycle cleanup job or subject request. Each identity has a
-Workspace-scoped `created_at, id` cursor index and an exact query filter.
+Tenant-scoped `created_at, id` cursor index and an exact query filter.
 Callers must not label an Operation receipt as an owner run merely because both
 are execution-shaped identifiers.
 
@@ -86,7 +86,7 @@ The embedded Binding exposes a typed Monitoring v2 Provider to Runtime:
   invented.
 - `audit.persistence` and `audit.append_success` use a bounded five-minute
   window around the actual synchronous and transactional append boundary.
-  Workspace, actor, event, record, and payload values never become metric
+  Tenant, actor, event, record, and payload values never become metric
   dimensions.
 
 Archive, purge, retention cleanup, archive artifacts, and legal holds are not
@@ -102,7 +102,7 @@ Every product route requires its own exact Permission function grant and the
 data policy for that same key. Audit translates only `all`, `owner`, `org`,
 `org_child`, and `target_org`, then passes the resolved boundary explicitly to
 its repositories. `all` adds no range predicate; every other scope is applied
-inside the workspace-scoped SQL query.
+inside the tenant-scoped SQL query.
 
 Audit events use `actor_id` as their natural owner. Organization visibility is
 based on the event-time `actor_org_id` snapshot supplied in event metadata and

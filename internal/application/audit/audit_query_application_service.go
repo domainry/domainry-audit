@@ -50,14 +50,14 @@ func (s *AuditQueryApplicationService) ResolvePrincipal(ctx context.Context, req
 	if err := ctx.Err(); err != nil {
 		return modulehost.AuditPrincipal{}, err
 	}
-	if !request.Identity.Known || strings.TrimSpace(request.Identity.WorkspaceID) == "" || strings.TrimSpace(request.Identity.UserID) == "" {
+	if !request.Identity.Known || strings.TrimSpace(request.Identity.TenantID) == "" || strings.TrimSpace(request.Identity.UserID) == "" {
 		return modulehost.AuditPrincipal{}, auditQueryError(apperror.KindForbidden, "backend.audit.view_permission_required", nil)
 	}
 	principal, err := s.host.ResolveAuditPrincipal(ctx, request)
 	if err != nil {
 		return modulehost.AuditPrincipal{}, err
 	}
-	if !principal.Identity.Known || strings.TrimSpace(principal.Identity.WorkspaceID) == "" || strings.TrimSpace(principal.Identity.UserID) == "" {
+	if !principal.Identity.Known || strings.TrimSpace(principal.Identity.TenantID) == "" || strings.TrimSpace(principal.Identity.UserID) == "" {
 		return modulehost.AuditPrincipal{}, auditQueryError(apperror.KindForbidden, "backend.audit.view_permission_required", nil)
 	}
 	if strings.TrimSpace(principal.AuthorizationRevision) == "" {
@@ -140,7 +140,7 @@ func (s *AuditQueryApplicationService) query(ctx context.Context, kind auditdoma
 	if kind == auditdomain.EventClassBusiness {
 		return s.businessEventsWithinRecordScope(ctx, plan, principal, scope)
 	}
-	events, err := s.audit.ListWithinDataScope(ctx, principal.Identity.WorkspaceID, plan.Query, scope)
+	events, err := s.audit.ListWithinDataScope(ctx, principal.Identity.TenantID, plan.Query, scope)
 	if err != nil {
 		return AuditQueryResult{}, auditQueryError(apperror.KindInternal, "backend.internal", err)
 	}
@@ -168,7 +168,7 @@ func (s *AuditQueryApplicationService) businessEventsWithinRecordScope(ctx conte
 		if remaining := maxScanned - scanned; remaining < batchQuery.Limit {
 			batchQuery.Limit = remaining
 		}
-		batch, err := s.audit.ListWithinDataScope(ctx, principal.Identity.WorkspaceID, batchQuery, scope)
+		batch, err := s.audit.ListWithinDataScope(ctx, principal.Identity.TenantID, batchQuery, scope)
 		if err != nil {
 			return AuditQueryResult{}, auditQueryError(apperror.KindInternal, "backend.internal", err)
 		}
@@ -232,7 +232,7 @@ type auditExportAuthorizationContext struct {
 
 func auditExportPrincipal(principal modulehost.AuditPrincipal) contract.ExportPrincipal {
 	return contract.ExportPrincipal{
-		WorkspaceID: principal.Identity.WorkspaceID, UserID: principal.Identity.UserID,
+		TenantID: principal.Identity.TenantID, UserID: principal.Identity.UserID,
 		RoleKey: principal.Identity.RoleKey, AuthorizationRevision: principal.AuthorizationRevision,
 		RequestID:            principal.RequestID,
 		AuthorizationContext: auditExportAuthorizationContext{Principal: principal},

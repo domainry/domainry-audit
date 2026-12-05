@@ -72,7 +72,7 @@ func TestResolveAuditDataScopeRejectsPredicateThatDoesNotMatchDeclaredScope(t *t
 func auditScopeTestPrincipal(now time.Time, permissions map[string][]identitysdk.DataScope) identitysdk.Principal {
 	bundle := identitysdk.AccessBundle{
 		ContractVersion: identitysdk.CurrentPolicyBundleVersion, AuthorizationRevision: "revision", ExpiresAt: now.Add(time.Hour),
-		Subject: identitysdk.Subject{WorkspaceID: "workspace", SubjectID: "user"},
+		Subject: identitysdk.Subject{TenantID: "tenant", SubjectID: "user"},
 	}
 	for permission, scopes := range permissions {
 		resource, action := splitAuditTestPermission(permission)
@@ -83,7 +83,7 @@ func auditScopeTestPrincipal(now time.Time, permissions map[string][]identitysdk
 		})
 	}
 	return identitysdk.Principal{
-		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, WorkspaceID: "workspace", UserID: "user",
+		ContractVersion: identitysdk.PrincipalContextContractVersion, Known: true, TenantID: "tenant", UserID: "user",
 		AuthorizationRevision: "revision", AccessBundle: &bundle,
 	}
 }

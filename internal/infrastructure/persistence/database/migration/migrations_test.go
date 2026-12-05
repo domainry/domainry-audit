@@ -146,13 +146,13 @@ func TestFinalAuditSchemaInstallsScopeAndCursorIndexesDirectly(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"idx_audit_event_cursor":           "workspace_id,created_at,id",
-		"idx_audit_event_actor_cursor":     "workspace_id,actor_id,created_at,id",
-		"idx_audit_event_actor_org_cursor": "workspace_id,actor_org_id,created_at,id",
-		"idx_audit_event_record_cursor":    "workspace_id,object_key,record_id,created_at,id",
-		"idx_audit_event_operation_cursor": "workspace_id,operation_id,created_at,id",
-		"idx_audit_event_causation_cursor": "workspace_id,causation_id,created_at,id",
-		"idx_audit_event_owner_run_cursor": "workspace_id,owner_run_id,created_at,id",
+		"idx_audit_event_cursor":           "tenant_id,created_at,id",
+		"idx_audit_event_actor_cursor":     "tenant_id,actor_id,created_at,id",
+		"idx_audit_event_actor_org_cursor": "tenant_id,actor_org_id,created_at,id",
+		"idx_audit_event_record_cursor":    "tenant_id,object_key,record_id,created_at,id",
+		"idx_audit_event_operation_cursor": "tenant_id,operation_id,created_at,id",
+		"idx_audit_event_causation_cursor": "tenant_id,causation_id,created_at,id",
+		"idx_audit_event_owner_run_cursor": "tenant_id,owner_run_id,created_at,id",
 	} {
 		rows, err := database.QueryContext(t.Context(), `SELECT name FROM pragma_index_info(?) ORDER BY seqno`, name)
 		if err != nil {

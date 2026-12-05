@@ -92,7 +92,7 @@ func (s *ExportService) prepareExport(ctx context.Context, request contract.Expo
 		if remaining := exportMaxScanned - scanned; remaining < query.Limit {
 			query.Limit = remaining
 		}
-		events, err := s.reader.ListWithinDataScope(ctx, principal.WorkspaceID, query, scope)
+		events, err := s.reader.ListWithinDataScope(ctx, principal.TenantID, query, scope)
 		if err != nil {
 			return contract.ExportPrepared{}, err
 		}
@@ -155,7 +155,7 @@ func (s *ExportService) prepareExport(ctx context.Context, request contract.Expo
 	}
 	auditIdentity := "audit_events:" + artifactID + ":sha256:" + scopeHash
 	token := s.exportToken(artifactID, scopeHash, expiresAt)
-	artifact := contract.ExportArtifact{ArtifactID: artifactID, WorkspaceID: strings.TrimSpace(principal.WorkspaceID), RequesterUserID: strings.TrimSpace(principal.UserID), RoleKey: principal.RoleKey, IdempotencyKey: idempotencyKey, Filters: filters, ScopeSHA256: scopeHash, AuthorizationScopeSHA256: authorizationHash, TokenSHA256: exportHash(token), Filename: "audit-events-" + now.Format("20060102T150405Z") + ".csv", ContentSHA256: exportBytesHash(content), RowCount: len(rows), Content: content, AuditIdentity: auditIdentity, Status: "prepared", CreatedAt: now.Format(time.RFC3339Nano), ExpiresAt: expiresAt}
+	artifact := contract.ExportArtifact{ArtifactID: artifactID, TenantID: strings.TrimSpace(principal.TenantID), RequesterUserID: strings.TrimSpace(principal.UserID), RoleKey: principal.RoleKey, IdempotencyKey: idempotencyKey, Filters: filters, ScopeSHA256: scopeHash, AuthorizationScopeSHA256: authorizationHash, TokenSHA256: exportHash(token), Filename: "audit-events-" + now.Format("20060102T150405Z") + ".csv", ContentSHA256: exportBytesHash(content), RowCount: len(rows), Content: content, AuditIdentity: auditIdentity, Status: "prepared", CreatedAt: now.Format(time.RFC3339Nano), ExpiresAt: expiresAt}
 	stored, created, err := s.store.CreateOrGetExport(ctx, artifact)
 	if errors.Is(err, contract.ErrExportIdempotencyConflict) {
 		if auditErr := s.appendExportConflictAudit(ctx, principal, artifact.ArtifactID); auditErr != nil {
@@ -195,14 +195,14 @@ func (s *ExportService) downloadExport(ctx context.Context, token string, princi
 	// The artifact belongs to its requester. The event scope controls which
 	// rows can be exported; it is not an ownership scope for the artifact.
 	artifactScope := auditrepository.OwnerDataScope(principal.UserID)
-	a, found, err := s.store.ExportByTokenHashWithinDataScope(ctx, principal.WorkspaceID, exportHash(token), principal.UserID, artifactScope)
+	a, found, err := s.store.ExportByTokenHashWithinDataScope(ctx, principal.TenantID, exportHash(token), principal.UserID, artifactScope)
 	if err != nil {
 		return nil, "", exportError("export_persistence_failed", err)
 	}
 	if !found || !hmac.Equal([]byte(token), []byte(s.exportToken(a.ArtifactID, a.ScopeSHA256, a.ExpiresAt))) {
 		return nil, "", exportError("export_download_not_found", nil)
 	}
-	if a.RequesterUserID != strings.TrimSpace(principal.UserID) || a.WorkspaceID != strings.TrimSpace(principal.WorkspaceID) {
+	if a.RequesterUserID != strings.TrimSpace(principal.UserID) || a.TenantID != strings.TrimSpace(principal.TenantID) {
 		return nil, "", exportError("export_requester_mismatch", nil)
 	}
 	expiresAt, parseErr := time.Parse(time.RFC3339Nano, a.ExpiresAt)
@@ -218,7 +218,7 @@ func (s *ExportService) downloadExport(ctx context.Context, token string, princi
 			return nil, "", err
 		}
 	}
-	content, found, err := s.store.ExportContentWithinDataScope(ctx, a.WorkspaceID, a.ArtifactID, exportHash(token), principal.UserID, now, artifactScope)
+	content, found, err := s.store.ExportContentWithinDataScope(ctx, a.TenantID, a.ArtifactID, exportHash(token), principal.UserID, now, artifactScope)
 	if err != nil {
 		if errors.Is(err, auditrepository.ErrExportContentIntegrity) {
 			return nil, "", exportError("export_integrity_failed", err)
@@ -236,7 +236,7 @@ func (s *ExportService) downloadExport(ctx context.Context, token string, princi
 			return nil, "", err
 		}
 	}
-	first, err := s.store.RecordExportDownloadWithinDataScope(ctx, a.WorkspaceID, a.ArtifactID, principal.UserID, now.Format(time.RFC3339Nano), artifactScope)
+	first, err := s.store.RecordExportDownloadWithinDataScope(ctx, a.TenantID, a.ArtifactID, principal.UserID, now.Format(time.RFC3339Nano), artifactScope)
 	if err != nil {
 		return nil, "", exportError("export_persistence_failed", err)
 	}
@@ -306,7 +306,7 @@ func exportAuthorizationHash(p contract.ExportPrincipal, scope auditrepository.D
 	sort.Strings(subjectIDs)
 	sort.Strings(organizationIDs)
 	return exportHash(struct {
-		WorkspaceID           string   `json:"workspace_id"`
+		TenantID              string   `json:"tenant_id"`
 		UserID                string   `json:"user_id"`
 		RoleKey               string   `json:"role_key"`
 		AuthorizationRevision string   `json:"authorization_revision"`
@@ -315,7 +315,7 @@ func exportAuthorizationHash(p contract.ExportPrincipal, scope auditrepository.D
 		ScopeAll              bool     `json:"scope_all"`
 		ScopeSubjectIDs       []string `json:"scope_subject_ids,omitempty"`
 		ScopeOrganizationIDs  []string `json:"scope_organization_ids,omitempty"`
-	}{strings.TrimSpace(p.WorkspaceID), strings.TrimSpace(p.UserID), strings.TrimSpace(p.RoleKey), strings.TrimSpace(p.AuthorizationRevision), p.SystemScope, caps, scope.All, subjectIDs, organizationIDs})
+	}{strings.TrimSpace(p.TenantID), strings.TrimSpace(p.UserID), strings.TrimSpace(p.RoleKey), strings.TrimSpace(p.AuthorizationRevision), p.SystemScope, caps, scope.All, subjectIDs, organizationIDs})
 }
 func exportHash(v any) string         { encoded, _ := json.Marshal(v); return exportBytesHash(encoded) }
 func exportBytesHash(v []byte) string { sum := sha256.Sum256(v); return hex.EncodeToString(sum[:]) }
@@ -366,7 +366,7 @@ func (s *ExportService) appendExportConflictAudit(ctx context.Context, p contrac
 
 func exportAuditActor(p contract.ExportPrincipal) contract.Actor {
 	return contract.Actor{
-		WorkspaceID: p.WorkspaceID, SubjectID: p.UserID, RoleKey: p.RoleKey,
+		TenantID: p.TenantID, SubjectID: p.UserID, RoleKey: p.RoleKey,
 		RequestID: p.RequestID, AuthorizationRevision: p.AuthorizationRevision,
 	}
 }

@@ -13,7 +13,7 @@ func TestAuditMonitoringSnapshotUsesDurableLogicalBytesAndEventTime(t *testing.T
 	now := time.Now().UTC().Truncate(time.Second)
 	for index, createdAt := range []time.Time{now.Add(-10 * time.Minute), now.Add(-time.Minute)} {
 		event := contract.Event{
-			AuditEventID: auditStoreTestEventID(string(rune('a' + index))), WorkspaceID: "workspace-monitoring",
+			AuditEventID: auditStoreTestEventID(string(rune('a' + index))), TenantID: "tenant-monitoring",
 			Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ObjectKey: "order", RecordID: "record",
 			ActorID: "user", Summary: "updated", Metadata: map[string]any{"result": "succeeded"},
 			Before: map[string]any{"status": "new"}, After: map[string]any{"status": "done"}, CreatedAt: createdAt.Format(time.RFC3339Nano),

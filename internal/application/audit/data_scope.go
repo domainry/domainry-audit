@@ -24,7 +24,7 @@ func resolveAuditDataScope(principal identitysdk.Principal, permission string, n
 	}
 	bundle := principal.AccessBundle
 	if err := bundle.Validate(now.UTC()); err != nil ||
-		strings.TrimSpace(string(bundle.Subject.WorkspaceID)) != strings.TrimSpace(principal.WorkspaceID) ||
+		strings.TrimSpace(string(bundle.Subject.TenantID)) != strings.TrimSpace(principal.TenantID) ||
 		strings.TrimSpace(string(bundle.Subject.SubjectID)) != strings.TrimSpace(principal.UserID) {
 		return denied()
 	}
