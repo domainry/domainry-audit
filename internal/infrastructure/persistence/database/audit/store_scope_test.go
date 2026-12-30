@@ -242,3 +242,24 @@ func auditStoreTestEventID(seed string) string {
 	digest := sha256.Sum256([]byte(seed))
 	return "audevt_" + hex.EncodeToString(digest[:16])
 }
+
+func TestRequestIDOnlyMatchesExactTopLevelValue(t *testing.T) {
+	database, renderer := openAuditStoreTestDatabase(t)
+	store := NewStore(database, renderer)
+	const key = "id-%_\\literal"
+	for label, meta := range map[string]map[string]any{
+		"match":   {"request_id": key},
+		"nested":  {"context": map[string]any{"request_id": key}},
+		"pattern": {"request_id": "id-ABC\\literal"},
+		"case":    {"request_id": strings.ToUpper(key)},
+	} {
+		_, err := store.AppendPrepared(t.Context(), contract.Event{AuditEventID: auditStoreTestEventID(label), TenantID: "tenant", Family: contract.EventFamilyBusinessEntity, Event: "order.updated", ActorID: "admin", Metadata: meta, CreatedAt: "2026-09-03T00:00:00Z"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := store.List(t.Context(), "tenant", contract.Query{RequestID: key})
+	if err != nil || len(rows) != 1 || rows[0].AuditEventID != auditStoreTestEventID("match") {
+		t.Fatalf("got %+v, err=%v", rows, err)
+	}
+}

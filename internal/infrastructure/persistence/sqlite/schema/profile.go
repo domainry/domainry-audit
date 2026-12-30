@@ -3,6 +3,7 @@ package sqlite
 import (
 	"fmt"
 	auditmigration "github.com/domainry/domainry-audit/internal/infrastructure/persistence/database/migration"
+	"github.com/domainry/domainry-orm/query"
 )
 
 type Profile struct{}
@@ -16,4 +17,9 @@ func (Profile) ColumnType(kind auditmigration.ColumnKind) (string, error) {
 	default:
 		return "", fmt.Errorf("Audit SQLite column kind %q is unsupported", kind)
 	}
+}
+
+func (Profile) RequestID() query.Expression {
+	metadata := query.Column("metadata_json")
+	return query.Func("json_extract", metadata, query.Value("$.request_id"))
 }

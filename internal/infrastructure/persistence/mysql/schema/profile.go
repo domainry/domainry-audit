@@ -3,6 +3,7 @@ package mysql
 import (
 	"fmt"
 	auditmigration "github.com/domainry/domainry-audit/internal/infrastructure/persistence/database/migration"
+	"github.com/domainry/domainry-orm/query"
 )
 
 type Profile struct{}
@@ -31,4 +32,9 @@ func (Profile) ColumnType(kind auditmigration.ColumnKind) (string, error) {
 
 func (Profile) CursorColumnType() string {
 	return "VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin"
+}
+
+func (Profile) RequestID() query.Expression {
+	metadata := query.Column("metadata_json")
+	return query.Func("JSON_UNQUOTE", query.Func("JSON_EXTRACT", metadata, query.Value("$.request_id")))
 }

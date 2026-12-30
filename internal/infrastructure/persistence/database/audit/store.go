@@ -11,6 +11,7 @@ import (
 	"github.com/domainry/domainry-audit-sdk/contract"
 	"github.com/domainry/domainry-audit-sdk/modulehost"
 	auditrepository "github.com/domainry/domainry-audit/internal/domain/audit/repository"
+	"github.com/domainry/domainry-audit/internal/infrastructure/persistence"
 	"github.com/domainry/domainry-audit/internal/monitoringmodel"
 	"github.com/domainry/domainry-orm/query"
 )
@@ -223,8 +224,11 @@ func (s *Store) list(ctx context.Context, tenantID string, scoped bool, queryVal
 		predicates = append(predicates, query.LessThanOrEqual("created_at", createdTo))
 	}
 	if value := strings.TrimSpace(queryValue.RequestID); value != "" {
-		encoded, _ := json.Marshal(value)
-		predicates = append(predicates, query.LikeEscaped("metadata_json", "%"+escapeSQLLike(`"request_id":`+string(encoded))+"%"))
+		field, err := persistence.RequestIDExpression(s.renderer)
+		if err != nil {
+			return nil, err
+		}
+		predicates = append(predicates, query.EqualValue(field, value))
 	}
 	if value := strings.TrimSpace(queryValue.Cursor); value != "" {
 		cursor, err := contract.DecodeCursor(value)

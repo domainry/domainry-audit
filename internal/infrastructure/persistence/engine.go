@@ -7,9 +7,13 @@ import (
 	postgresschema "github.com/domainry/domainry-audit/internal/infrastructure/persistence/postgres/schema"
 	sqliteschema "github.com/domainry/domainry-audit/internal/infrastructure/persistence/sqlite/schema"
 	ormdialect "github.com/domainry/domainry-orm/dialect"
+	"github.com/domainry/domainry-orm/query"
 )
 
-type Engine interface{ auditmigration.Profile }
+type Engine interface {
+	auditmigration.Profile
+	RequestID() query.Expression
+}
 
 var engineFactories = map[ormdialect.Name]func() Engine{
 	ormdialect.SQLite:   func() Engine { return sqliteschema.Profile{} },
@@ -27,4 +31,17 @@ func NewEngine(driver string) (Engine, error) {
 		return nil, fmt.Errorf("Audit database driver %q is unsupported", driver)
 	}
 	return factory(), nil
+}
+
+// RequestIDExpression compares a top-level scalar irrespective of JSON encoding or whitespace.
+func RequestIDExpression(r query.Renderer) (query.Expression, error) {
+	named, ok := r.(interface{ Name() ormdialect.Name })
+	if !ok {
+		return nil, fmt.Errorf("audit request ID requires a named SQL dialect")
+	}
+	engine, err := NewEngine(string(named.Name()))
+	if err != nil {
+		return nil, err
+	}
+	return engine.RequestID(), nil
 }
