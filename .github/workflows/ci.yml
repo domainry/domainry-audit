@@ -29,14 +29,8 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
-      - name: Download locked private dependencies
-        env:
-          DOMAINRY_READ_TOKEN: ${{ secrets.DOMAINRY_READ_TOKEN }}
-        run: |
-          test -n "$DOMAINRY_READ_TOKEN"
-          git config --global url."https://x-access-token:${DOMAINRY_READ_TOKEN}@github.com/domainry/".insteadOf "https://github.com/domainry/"
-          trap 'git config --global --unset-all url.https://x-access-token:${DOMAINRY_READ_TOKEN}@github.com/domainry/.insteadOf' EXIT
-          go mod download
+      - name: Download locked public dependencies
+        run: go mod download
 
       - name: Verify locked dependencies
         run: go mod verify
